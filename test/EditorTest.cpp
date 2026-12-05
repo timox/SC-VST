@@ -1,0 +1,156 @@
+#include "../vst3/ids.h"
+#include "pluginterfaces/base/ipluginbase.h"
+#include "pluginterfaces/vst/ivsteditcontroller.h"
+#include "pluginterfaces/gui/iplugview.h"
+#include "public.sdk/source/vst/hosting/hostclasses.h"
+#include <windows.h>
+#include <cstdio>
+
+#include "../dsp/Preset.h"
+#include "pluginterfaces/vst/ivstaudioprocessor.h"
+#include "pluginterfaces/vst/ivstcomponent.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <thread>
+
+using namespace Steinberg;
+using namespace Steinberg::Vst;
+#ifdef SCFX_DIRECT
+static bool checkAudio(IPluginFactory* factory, HostApplication* host) {
+    IComponent* raw = nullptr;
+    if (factory->createInstance(timox::scfx::ProcessorUid, IComponent::iid,
+                                reinterpret_cast<void**>(&raw)) != kResultOk) return false;
+    auto component = owned(raw);
+    FUnknownPtr<IAudioProcessor> audio(component);
+    FUnknownPtr<IConnectionPoint> connection(component);
+    if (!audio || !connection || component->initialize(host) != kResultOk) return false;
+    ProcessSetup setup{kRealtime, kSample32, 127, 48000.};
+    if (audio->setupProcessing(setup) != kResultOk || component->setActive(true) != kResultOk ||
+        audio->getLatencySamples() != 64) return false;
+    audio->setProcessing(true);
+    timox::scfx::Preset preset;
+    preset.code = "{ |input| input * 0.5 }";
+    const auto bytes = preset.encode();
+    auto start = owned(new HostMessage);
+    start->setMessageID("start");
+    start->getAttributes()->setBinary("preset", bytes.data(), static_cast<uint32>(bytes.size()));
+    if (connection->notify(start) != kResultOk) return false;
+
+    std::array<float,127> left, right;
+    float* channels[] = {left.data(), right.data()};
+    AudioBusBuffers bus{};
+    bus.numChannels = 2;
+    bus.channelBuffers32 = channels;
+    ProcessData data{};
+    data.numInputs = data.numOutputs = 1;
+    data.inputs = data.outputs = &bus;
+    data.numSamples = 127;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(50);
+    bool ok = false;
+    while (std::chrono::steady_clock::now() < deadline) {
+        left.fill(0.5f);
+        right.fill(-0.25f);
+        if (audio->process(data) != kResultOk) break;
+        if (std::all_of(left.begin(),left.end(),[](float x){ return x == 0.25f; }) &&
+            std::all_of(right.begin(),right.end(),[](float x){ return x == -0.125f; })) {
+            ok = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    audio->setProcessing(false);
+    component->setActive(false);
+    component->terminate();
+    return ok;
+}
+#endif
+#ifndef SCFX_DIRECT
+// Explicit integration test: the selected input feeds this test instance only.
+static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditController* controller, HWND dlg, const wchar_t* sourceLabel) {
+    IComponent* raw=nullptr;
+    if (factory->createInstance(timox::scfx::ProcessorUid,IComponent::iid,reinterpret_cast<void**>(&raw))!=kResultOk) return false;
+    auto component=owned(raw);
+    FUnknownPtr<IAudioProcessor> audio(component);
+    FUnknownPtr<IConnectionPoint> processor(component), editor(controller);
+    if (!audio || !processor || !editor || component->initialize(host)!=kResultOk) return false;
+    ProcessSetup setup{kRealtime,kSample32,512,48000.};
+    if (audio->setupProcessing(setup)!=kResultOk || component->setActive(true)!=kResultOk) return false;
+    editor->connect(processor); processor->connect(editor);
+    SendDlgItemMessageW(dlg,212,BM_CLICK,0,0);
+    const bool duplex=std::wstring(sourceLabel)==L"scfx_router_peer.exe";
+    bool applied=false, confirmed=false;
+    std::array<float,512> left{},right{};
+    float* channels[]={left.data(),right.data()};
+    AudioBusBuffers bus{};bus.numChannels=2;bus.channelBuffers32=channels;
+    ProcessData data{};data.numInputs=data.numOutputs=1;data.inputs=data.outputs=&bus;data.numSamples=512;
+    audio->setProcessing(true);
+    int matched=0;
+    const auto start=std::chrono::steady_clock::now();
+    for (int i=0;i<4800;++i) {
+        if (i%24==0) {
+            SendMessageW(dlg,WM_TIMER,1,0);
+            if (!applied) {
+                bool found=true;
+                for (int id=213;id<=(duplex?214:213);++id) {
+                    const auto index=SendDlgItemMessageW(dlg,id,CB_FINDSTRING,-1,reinterpret_cast<LPARAM>(sourceLabel));
+                    if (index==CB_ERR) {found=false;break;}
+                    SendDlgItemMessageW(dlg,id,CB_SETCURSEL,index,0);
+                }
+                if (found) {SendDlgItemMessageW(dlg,215,BM_CLICK,0,0); applied=true;}
+            }
+            wchar_t status[300]{};
+            GetDlgItemTextW(dlg,211,status,300);
+            confirmed=std::wstring(status).find(duplex?L"reception on, envoi on":L"reception on, envoi off")!=std::wstring::npos;
+            if (i%192==0) std::wprintf(L"%ls\n",status);
+        }
+        left.fill(-0.375f);right.fill(0.25f);
+        if (audio->process(data)!=kResultOk) break;
+        if (duplex)
+            for (size_t j=0;j<left.size();++j)
+                if (left[j]==0.125f && right[j]==-0.25f) ++matched;
+        if (confirmed && (!duplex || matched>=16384)) break;
+        std::this_thread::sleep_until(start+std::chrono::microseconds((i+1)*512000000LL/48000));
+    }
+    if (duplex) std::wprintf(L"Insert received %d expected stereo frames.\n",matched);
+    confirmed=confirmed && (!duplex || matched>=16384);
+    audio->setProcessing(false);
+    SendDlgItemMessageW(dlg,210,BM_CLICK,0,0);
+    editor->disconnect(processor); processor->disconnect(editor);
+    component->setActive(false); component->terminate();
+    return confirmed;
+}
+#endif
+int wmain(int argc,wchar_t** argv) {
+    if (argc!=2 && argc!=3) return 1;
+    auto module=LoadLibraryW(argv[1]);
+    if (!module) return 2;
+    auto init=reinterpret_cast<bool(*)()>(GetProcAddress(module,"InitDll"));
+    auto exit=reinterpret_cast<bool(*)()>(GetProcAddress(module,"ExitDll"));
+    auto get=reinterpret_cast<IPluginFactory*(PLUGIN_API*)()>(GetProcAddress(module,"GetPluginFactory"));
+    if (!init || !exit || !get || !init()) return 3;
+    auto factory=owned(get());
+    IEditController* raw=nullptr;
+    if (factory->createInstance(timox::scfx::ControllerUid,IEditController::iid,reinterpret_cast<void**>(&raw))!=kResultOk) return 4;
+    auto controller=owned(raw);
+    auto host=owned(new HostApplication);
+    if (controller->initialize(host)!=kResultOk) return 5;
+    auto view=owned(controller->createView(ViewType::kEditor));
+    HWND parent=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,800,600,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if (!view || !parent || view->attached(parent,kPlatformTypeHWND)!=kResultOk) return 6;
+    auto dlg=FindWindowExW(parent,nullptr,L"#32770",nullptr);
+    if (!dlg || !GetDlgItem(dlg,208) || GetWindowTextLengthW(GetDlgItem(dlg,204))<8) return 7;
+#ifndef SCFX_DIRECT
+    if (!GetDlgItem(dlg,212) || !GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215)) return 9;
+    if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
+#endif
+    view->removed(); view=nullptr; DestroyWindow(parent);
+    controller->terminate(); controller=nullptr;
+#ifdef SCFX_DIRECT
+    if (!checkAudio(factory, host)) return 8;
+#endif
+    host=nullptr; factory=nullptr;
+    exit(); FreeLibrary(module);
+    std::puts("VST3 editor loaded with preset text and Start SC control.");
+    return 0;
+}

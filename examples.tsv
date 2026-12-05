@@ -1,0 +1,52 @@
+Filtre - Velours	LPF.ar(input, 1800)	Adoucit les aigus avec une coupure à 1,8 kHz.
+Filtre - Sous-bois	HPF.ar(input, 150)	Allège les graves sous 150 Hz.
+Filtre - Telephone	BPF.ar(input, 1400, 0.9) * 1.5	Isole le médium pour une voix de téléphone.
+Filtre - Encoche	BRF.ar(input, 850, 0.65)	Creuse le médium autour de 850 Hz.
+Filtre - Wah lente	RLPF.ar(input, SinOsc.kr(0.35).exprange(450, 3200), 0.35)	Balaie une résonance en un peu moins de trois secondes.
+Filtre - Enveloppe	RLPF.ar(input, Amplitude.kr(input, 0.01, 0.18).clip(0, 1).linexp(0, 1, 350, 5400), 0.45)	Les attaques ouvrent le filtre indépendamment à gauche et à droite.
+Filtre - Marche aleatoire	RLPF.ar(input, Lag.kr(LFNoise0.kr(4).exprange(400, 4200), 0.02), 0.45)	Change de fréquence quatre fois par seconde.
+Filtre - Doubles voyelles	(BPF.ar(input, 750, 0.22) + BPF.ar(input, 1400, 0.16)) * 2	Deux bandes étroites dessinent une voyelle fixe.
+EQ - Chaleur	BLowShelf.ar(input, 160, 1, 4)	Renforce le grave de 4 dB.
+EQ - Air	BHiShelf.ar(input, 7500, 1, 4)	Relève les aigus de 4 dB.
+EQ - Presence	BPeakEQ.ar(input, 2800, 0.8, 4)	Fait ressortir la diction et les attaques.
+EQ - Carton	BPeakEQ.ar(input, 420, 1, -6)	Atténue le bas médium des caisses et guitares.
+EQ - Radio	LPF.ar(HPF.ar(input, 330), 3100)	Rétrécit le spectre entre 330 Hz et 3,1 kHz.
+EQ - Contour	BHiShelf.ar(BLowShelf.ar(input, 130, 1, 3), 6500, 1, 3)	Soulève les deux extrémités du spectre.
+Echo - Slap	DelayC.ar(input, 0.15, [0.085, 0.105])	Une réflexion courte par canal.
+Echo - Croise	DelayC.ar(input.reverse, 0.5, [0.25, 0.375])	Le retour de chaque canal arrive du côté opposé.
+Echo - Ruban	LPF.ar(CombC.ar(input, 0.5, 0.3, 1.5), 2600) * 0.5	Des répétitions sombres espacées de 300 ms.
+Echo - Triolets	CombC.ar(input, 0.4, 1/3, 1.4) * 0.45	Un triolet de noire à 120 BPM. Le tempo est fixe.
+Echo - Dub	HPF.ar(LPF.ar(CombC.ar(input, 0.6, [0.375, 0.5], 2.4), 1900), 220) * 0.4	Deux lignes de retard filtrées pour les fins de phrases.
+Echo - Cascade	(DelayN.ar(input, 0.2, 0.125) + (DelayN.ar(input.reverse, 0.4, 0.375) * 0.6)) * 0.65	Deux rebonds, le second plus faible et inversé en stéréo.
+Espace - Petite piece	FreeVerb2.ar(input[0], input[1], 1, 0.23, 0.65)	Une pièce courte et mate.
+Espace - Grande salle	FreeVerb2.ar(input[0], input[1], 1, 0.9, 0.35)	Une queue de réverbération large et brillante.
+Espace - Brume	LPF.ar(FreeVerb.ar(input, 1, 0.94, 0.8), 1700)	Une réverbération sombre pour les nappes.
+Espace - Diffusion	AllpassC.ar(AllpassC.ar(input, 0.05, [0.019, 0.023], 0.35), 0.05, [0.037, 0.031], 0.45)	Deux diffuseurs épaississent les transitoires.
+Espace - Pre-delai	FreeVerb.ar(DelayN.ar(input, 0.1, 0.07), 1, 0.75, 0.45)	Laisse 70 ms avant la réverbération.
+Modulation - Chorus	(input + DelayC.ar(input, 0.04, SinOsc.kr([0.24, 0.31]).range(0.012, 0.021))) * 0.5	Deux lignes modulées épaississent la stéréo.
+Modulation - Flanger	(input + DelayC.ar(input, 0.01, SinOsc.kr(0.18).range(0.0007, 0.006))) * 0.5	Un peigne mobile pour les sons riches en aigus.
+Modulation - Vibrato	DelayC.ar(input, 0.03, SinOsc.kr(5).range(0.007, 0.011))	Module doucement la hauteur cinq fois par seconde.
+Modulation - Tremolo	input * SinOsc.kr(4.5).range(0.25, 1)	Une pulsation régulière de volume.
+Modulation - Rotor	input * SinOsc.kr(2.4, [0, pi]).range(0.22, 1)	Le niveau oscille en opposition entre gauche et droite.
+Modulation - Anneau	input * SinOsc.ar(83)	Ajoute des bandes latérales métalliques.
+Modulation - Phaser	AllpassC.ar(input, 0.01, SinOsc.kr(0.3).range(0.0004, 0.002), 0.012) * 0.5 + (input * 0.5)	Mélange le signal avec une ligne passe-tout modulée.
+Saturation - Douce	(input * 2.8).tanh * 0.65	Arrondit les crêtes avec une saturation progressive.
+Saturation - Fuzz	LeakDC.ar((input * 12).clip2(0.65))	Écrête fortement les attaques.
+Saturation - Repli	(input * 3.5).fold2(0.8)	Replie les crêtes pour produire de nouvelles harmoniques.
+Saturation - Asymetrique	LeakDC.ar(((input * 3) + 0.28).tanh) * 0.7	Une saturation décentrée suivie d’un filtre anti-continu.
+Texture - Escalier	input.round(1/16)	Quantifie l’amplitude par pas de 1/16.
+Texture - Sous-echantillon	Latch.ar(input, Impulse.ar(5500))	Maintient chaque échantillon jusqu’à la prochaine impulsion à 5,5 kHz.
+Texture - Console 8 bits	Latch.ar(input.round(1/128), Impulse.ar(11025))	Combine quantification et maintien à 11,025 kHz.
+Texture - Corde	CombC.ar(input, 0.03, [1/110, 1/165], 0.6) * 0.35	Deux résonateurs accordés à 110 et 165 Hz.
+Texture - Ressort	AllpassC.ar(CombC.ar(input, 0.05, 0.028, 0.48), 0.02, 0.009, 0.18) * 0.45	Un ressort court et métallique pour les percussions.
+Hauteur - Octave basse	PitchShift.ar(input, 0.12, 0.5)	Transpose le signal une octave plus bas.
+Hauteur - Quinte	PitchShift.ar(input, 0.15, 1.4983)	Transpose le signal d’une quinte juste.
+Hauteur - Octave haute	PitchShift.ar(input, 0.1, 2)	Transpose le signal une octave plus haut.
+Hauteur - Detune	PitchShift.ar(input, 0.09, [0.993, 1.007])	Désaccorde légèrement les côtés en sens opposés.
+Stereo - Mono	(input.sum * 0.5) ! 2	Ramène les deux canaux au centre.
+Stereo - Cotes	(input[0] - input[1]) * [0.5, -0.5]	Isole la composante latérale. Une source mono disparaît.
+Stereo - Permutation	input.reverse	Échange les canaux gauche et droit.
+Stereo - Largeur	(input.sum * 0.5) + ((input - (input.sum * 0.5)) * 1.4)	Amplifie la composante latérale en conservant le centre.
+Dynamique - Compression	Compander.ar(input, input, 0.25, 1, 0.4, 0.008, 0.12)	Réduit les crêtes au-dessus du seuil.
+Dynamique - Porte	Compander.ar(input, input, 0.04, 4, 1, 0.004, 0.12)	Atténue les passages sous le seuil avec une fermeture progressive.
+Dynamique - Transitoires	input * (1 + ((Amplitude.kr(input, 0.001, 0.035) - Amplitude.kr(input, 0.04, 0.18)).max(0) * 2))	Accentue les attaques par comparaison de deux enveloppes.

@@ -1,0 +1,29 @@
+#pragma once
+
+#include <memory>
+#include <string>
+
+namespace timox::scfx {
+class Runtime final {
+public:
+    Runtime();
+    ~Runtime();
+    Runtime(const Runtime&) = delete;
+    Runtime& operator=(const Runtime&) = delete;
+
+    void start(double sampleRate, const std::string& code);
+    void startRouting(double sampleRate);
+    void selectRoutes(const std::string& selection);
+    std::string ports() const;
+    void stop();
+    void evaluate(const std::string& code);
+    std::string status() const;
+    void setMix(float normalized) noexcept;
+    void process(float* const* input, float* const* output, int frames) noexcept;
+
+private:
+    void launch(double rate,const std::string& code,bool router);
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+}
