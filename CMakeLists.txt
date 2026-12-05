@@ -49,10 +49,13 @@ add_test(NAME scfx_editor COMMAND scfx_editor_test "$<TARGET_FILE:TimoxScFx>")
 option(SCFX_BUILD_DIRECT "Build the embedded SuperCollider edition" OFF)
 if(SCFX_BUILD_DIRECT)
     include(direct/engine.cmake)
+    set(PROJECT_VERSION 1.1.0)
     smtg_add_vst3plugin(TimoxScFxDirect PACKAGE_NAME "Timox SC FX Direct" SOURCES_LIST
         vst3/controller.cpp vst3/processor.cpp vst3/factory.cpp vst3/editor.rc direct/Runtime.cpp
         "${public_sdk_SOURCE_DIR}/source/main/dllmain.cpp")
     target_compile_definitions(TimoxScFxDirect PRIVATE SCFX_DIRECT NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_definitions(TimoxScFxDirect PRIVATE SCFX_VERSION="${PROJECT_VERSION}")
+    target_compile_options(TimoxScFxDirect PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
     target_compile_features(TimoxScFxDirect PRIVATE cxx_std_17)
     target_link_libraries(TimoxScFxDirect PRIVATE sdk ole32 shell32 comctl32)
     scfx_link_direct_engine(TimoxScFxDirect)

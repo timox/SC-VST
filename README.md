@@ -22,7 +22,9 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 Le ZIP contient 89 presets, dont 37 exemples Direct commentés. Le guide explique comment nommer et automatiser les curseurs, borner une durée ou un diviseur et enregistrer ses propres presets. [Lire le guide utilisateur de Direct](docs/guide-direct.md)
 
-![Éditeur Direct avec une formule de division, le curseur diviseur et ses bornes.](docs/images/direct.png)
+L’éditeur sombre affiche la toile des réglages, la charge CPU du FX et son nombre d’UGens. **Fiche DSP** identifie les arguments du code et **Aide** ouvre le mémo intégré.
+
+![Éditeur Direct avec une toile et les trois réglages de l’égaliseur.](docs/images/direct.png)
 
 Pour installer les exemples depuis les sources, exécutez `python install-examples.py` à la racine du dépôt. Le script ajoute les fichiers manquants. [Parcourir les exemples Direct](examples/direct)
 

@@ -9,6 +9,7 @@
 #include "public.sdk/source/main/moduleinit.h"
 #include <algorithm>
 #include <mutex>
+#include <iomanip>
 #include <stdexcept>
 
 namespace timox::scfx {
@@ -22,7 +23,7 @@ void Engine::Cleanup::operator()(World* value) const noexcept {
     World_Cleanup(value);
 }
 
-Engine::Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins,const MacroRanges& bounds) : ranges(bounds) {
+Engine::Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins,const MacroRanges& bounds) : sampleRate(rate), ranges(bounds) {
     const auto pluginPath = plugins.u8string();
     WorldOptions options;
     options.mRealTime = false;
@@ -44,10 +45,12 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
     Graph* graph = nullptr;
     if (Graph_New(world.get(), def, 1000, &args, &graph))
         throw std::runtime_error("Cannot create effect graph.");
+    units=graph->mNumUnits;
     Group_AddTail(world->mTopGroup, &graph->mNode);
 }
 
 void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,4>& macros) noexcept {
+    const auto start=std::chrono::steady_clock::now();
     for (size_t i=0;i<ranges.size();++i) {
         const double t=std::clamp(macros[i],0.f,1.f);
         world->mControlBus[i]=static_cast<float>((1.-t)*ranges[i][0]+t*ranges[i][1]);
@@ -73,5 +76,24 @@ void Engine::process(float* const* input, float* const* output, int frames, floa
         }
         ++world->mBufCounter;
     }
+    const auto end=std::chrono::steady_clock::now();
+    elapsed+=std::chrono::duration<double>(end-start).count();
+    measuredFrames+=static_cast<unsigned>(frames);
+    if (measuredFrames>=sampleRate/4) {
+        cpu.store(static_cast<float>(100.*elapsed*sampleRate/measuredFrames),std::memory_order_relaxed);
+        lastReportMs.store(std::chrono::duration_cast<std::chrono::milliseconds>(end.time_since_epoch()).count());
+        measuredFrames=0;
+        elapsed=0.;
+    }
+}
+std::string Engine::meter() const {
+    const auto now=std::chrono::steady_clock::now().time_since_epoch();
+    const auto age=std::chrono::duration_cast<std::chrono::milliseconds>(now).count()-lastReportMs.load();
+    std::ostringstream line;
+    line<<"CPU DSP  ";
+    if (age<1500 && cpu.load()>=0) line<<std::fixed<<std::setprecision(2)<<cpu.load()<<" %";
+    else line<<"—";
+    line<<"     /     "<<units<<" UGens";
+    return line.str();
 }
 }

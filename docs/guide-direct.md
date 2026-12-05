@@ -10,7 +10,15 @@ Direct applique une formule SuperCollider au son d’une piste stéréo. Les arg
 4. Dans Renoise ou votre hôte VST3, actualisez la liste des plug-ins, insérez **Timox SC FX Direct** sur une piste stéréo et lancez la lecture d’une boucle de batterie.
 5. Ouvrez l’éditeur, choisissez **Direct - Division douce**, cliquez sur **Charger**, puis sur **Start SC**. Placez **Dry/Wet** à 100 %. En déplaçant **diviseur** de gauche à droite, vous entendez le niveau baisser. À droite, l’amplitude vaut le quart de l’original.
 
-![Exemple de division avec le curseur diviseur borné entre 1 et 4.](images/direct.png)
+![Égaliseur paramétrique dans Direct, avec trois curseurs et une toile incluant Dry/Wet.](images/direct.png)
+
+## Lire la toile et la fiche DSP
+
+Dans l’éditeur sombre, déplacez **centre**, **largeur** ou **gainDb** du preset **Direct - Egaliseur parametrique**. Chaque sommet suit un curseur. Le centre correspond à son minimum et le contour à son maximum. La valeur dans la formule et ses bornes figurent au-dessus du curseur. **Dry/Wet** a son propre axe. L’automation de l’hôte actualise aussi le profil. La toile montre les positions simultanées ; une corrélation statistique demanderait un historique de mesures.
+
+**Fiche DSP** analyse la fonction affichée sans lancer le son. Pour `LPF.ar(input, 1800)`, elle identifie le signal `input` et la constante de fréquence `1800` que vous pouvez exposer comme curseur. Les arguments déjà réglables, les expressions calculées et les durées fixées à la création sont distingués. Les annotations **SCMixer** reprennent les descriptions du catalogue de modèles pour les filtres et la dynamique. Les appels inconnus conservent leurs arguments positionnels. **Fonction** ramène au code ; **Aide** ouvre un mémo utilisable hors ligne.
+
+**CPU DSP** indique la part du temps disponible consommée par le rendu de cette instance. La moyenne porte sur environ 250 ms de son. À 100 %, le rendu prend toute la durée du bloc audio. Un tiret indique qu’aucune mesure récente n’est disponible. **UGens** compte les unités du graphe compilé, y compris les unités ajoutées par SuperCollider et celles issues de l’expansion stéréo. L’affichage donne le coût global du FX.
 
 ## Écrire plusieurs lignes et nommer les curseurs
 

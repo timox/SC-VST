@@ -154,7 +154,13 @@ void Runtime::stop() {
     if (impl_->worker.joinable()) impl_->worker.join();
     std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message="Stopped.";
 }
-std::string Runtime::status() const {std::lock_guard<std::mutex> lock(impl_->mutex);return impl_->message;}
+std::string Runtime::status() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    ++impl_->readers;
+    const auto graph=impl_->graph.load();
+    struct Reader { std::atomic<unsigned>& count; ~Reader(){--count;} } reader{impl_->readers};
+    return (graph?graph->meter():"CPU DSP  —     /     0 UGens")+"\n"+impl_->message;
+}
 void Runtime::setMacro(unsigned index,float value) noexcept { impl_->macros[index].store(value,std::memory_order_relaxed); }
 float Runtime::macro(unsigned index) const noexcept { return impl_->macros[index].load(std::memory_order_relaxed); }
 void Runtime::setMix(float mix) noexcept {

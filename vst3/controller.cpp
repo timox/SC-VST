@@ -1,7 +1,8 @@
 #include "controller.h"
 #include "ids.h"
 #ifdef SCFX_DIRECT
-#include "../direct/MacroRanges.h"
+#include "../direct/DspSheet.h"
+#include "../direct/EditorGraphics.h"
 #endif
 #include "state.h"
 #include "public.sdk/source/common/pluginview.h"
@@ -38,19 +39,73 @@ class Editor final : public CPluginView {
     bool filling=false;
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
 #ifdef SCFX_DIRECT
+    int tab=233;
+    std::array<std::string,4> units{};
+    void refreshModel() {
+        ctl->updateMacroNames();
+        units={};
+        dspSheet(ctl->preset.code,&units);
+        showMacros();
+    }
+    HBRUSH bg=CreateSolidBrush(graphics::background), edit=CreateSolidBrush(graphics::surface);
+    HFONT heading=nullptr,mono=nullptr;
+    void style() {
+        LOGFONTW font{};
+        GetObjectW(reinterpret_cast<HFONT>(SendMessageW(panel,WM_GETFONT,0,0)),sizeof(font),&font);
+        font.lfWeight=FW_BOLD; font.lfHeight=font.lfHeight*5/4;
+        heading=CreateFontIndirectW(&font);
+        for (auto id:{250,251,235}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
+        font.lfWeight=FW_NORMAL; font.lfHeight=font.lfHeight*4/5;
+        wcscpy_s(font.lfFaceName,L"Consolas"); mono=CreateFontIndirectW(&font);
+        SendDlgItemMessageW(panel,204,WM_SETFONT,reinterpret_cast<WPARAM>(mono),TRUE);
+    }
+    void page(int next) {
+        tab=next;
+        if (next==234) put(232,dspSheet(text(panel,204)));
+        if (next==230) put(232,
+            "PREMIER EFFET\r\nChargez un preset puis cliquez sur Start SC. Modifiez la fonction sur plusieurs lignes, puis cliquez sur Évaluer le code. Dry/Wet dose le signal traité.\r\n\r\n"
+            "EXPOSER UNE VARIABLE\r\nLPF.ar(input, 1800) contient une fréquence fixe. Remplacez la formule par :\r\n\r\n"
+            "// @range coupure 100 12000\r\n{ |input, coupure| LPF.ar(input, coupure) }\r\n\r\n"
+            "Le curseur coupure et son automation vont de 100 à 12000 Hz. Jusqu’à quatre arguments après input peuvent être exposés.\r\n\r\n"
+            "BORNER UN RÉSULTAT\r\nPour un délai : demande.clip(0.004, 0.010) garde le résultat entre 4 et 10 ms. Pour une division : // @range diviseur 1 4 exclut zéro.\r\n\r\n"
+            "LIRE LA TOILE\r\nChaque axe représente un réglage, dont Dry/Wet. Centre = minimum, bord = maximum. Déplacez un curseur ou relisez une automation pour comparer leurs mouvements. Avec un ou deux axes, les points restent lisibles sur des anneaux.\r\n\r\n"
+            "FICHE DSP\r\nLa fiche analyse le texte affiché. Une constante à exposer peut devenir un argument. Un temps maximal de délai ou une fenêtre de PitchShift reste fixé à la création. Les annotations SCMixer décrivent ses modèles de référence.\r\n\r\n"
+            "CPU DSP ET UGENS\r\nLe pourcentage indique le temps de rendu de cette instance rapporté à la durée audio, sur environ 250 ms. 100 % consomme tout le temps disponible. Le nombre d’UGens provient du graphe compilé, expansion stéréo comprise. Le tiret indique une mesure indisponible.");
+        ShowWindow(GetDlgItem(panel,204),next==233?SW_SHOWNA:SW_HIDE);
+        ShowWindow(GetDlgItem(panel,232),next==233?SW_HIDE:SW_SHOWNA);
+        for(auto id:{230,233,234}) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
+    }
+    void draw(const DRAWITEMSTRUCT& d) {
+        if (d.CtlID!=231) {
+            graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==209);
+            return;
+        }
+        std::array<std::wstring,5> labels{};
+        std::array<double,5> values{};
+        unsigned n=0;
+        for (unsigned i=0;i<4;++i) if (!ctl->macroNames[i].empty()) {
+            labels[n]=wide(ctl->macroNames[i]);values[n++]=ctl->getParamNormalized(i+1);
+        }
+        labels[n]=L"Dry/Wet";values[n++]=ctl->getParamNormalized(kWet);
+        graphics::radar(d,labels,values,n);
+    }
     void showMacros() {
         for (unsigned i=0;i<ctl->macroNames.size();++i) {
             put(220+i,ctl->macroNames[i]);
             const auto mode=ctl->macroNames[i].empty()?SW_HIDE:SW_SHOWNA;
             if (mode!=SW_HIDE) {
                 std::ostringstream limits;
-                limits<<ctl->normalizedParamToPlain(i+1,0.)<<"  ...  "<<ctl->normalizedParamToPlain(i+1,1.);
+                limits.precision(4);
+                limits<<ctl->normalizedParamToPlain(i+1,ctl->getParamNormalized(i+1))<<"   ["
+                      <<ctl->normalizedParamToPlain(i+1,0.)<<" .. "<<ctl->normalizedParamToPlain(i+1,1.)<<"]";
+                if (!units[i].empty() && units[i]!="?") limits<<" "<<units[i];
                 put(224+i,limits.str());
             }
             ShowWindow(GetDlgItem(panel,224+i),mode);
             ShowWindow(GetDlgItem(panel,220+i),mode);
             ShowWindow(GetDlgItem(panel,216+i),mode);
         }
+        InvalidateRect(GetDlgItem(panel,231),nullptr,FALSE);
     }
 #endif
     void display() {
@@ -61,7 +116,7 @@ class Editor final : public CPluginView {
         put(201,ctl->preset.name); put(204,code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
 #ifdef SCFX_DIRECT
-        ctl->updateMacroNames(); showMacros();
+        refreshModel(); page(tab);
 #endif
         filling=false;
     }
@@ -159,7 +214,7 @@ class Editor final : public CPluginView {
             display();
         }
 #ifdef SCFX_DIRECT
-        if (id==208 || id==209) {ctl->updateMacroNames(); showMacros();}
+        if (id==208 || id==209) {refreshModel();}
 #endif
         ctl->command(id==208?"start":id==209?"evaluate":"settings");
     }
@@ -172,16 +227,43 @@ class Editor final : public CPluginView {
             SendDlgItemMessageW(hwnd,204,EM_SETLIMITTEXT,16000,0);
             SendDlgItemMessageW(hwnd,205,EM_SETLIMITTEXT,8000,0);
             SendDlgItemMessageW(hwnd,201,CB_LIMITTEXT,80,0);
+#ifdef SCFX_DIRECT
+            self->style();
+#endif
             self->list();
 #ifndef SCFX_DIRECT
             self->refreshPorts();
 #endif
             SetTimer(hwnd,1,700,nullptr); return TRUE;
         }
-        if (!self || self->filling) return FALSE;
+        if (!self) return FALSE;
+#ifdef SCFX_DIRECT
+        if (m==WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(self->bg);
+        if (m==WM_CTLCOLORSTATIC || m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLORBTN) {
+            const auto dc=reinterpret_cast<HDC>(w);
+            const int id=GetDlgCtrlID(reinterpret_cast<HWND>(l));
+            const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232;
+            SetBkColor(dc,field?graphics::surface:graphics::background);
+            SetTextColor(dc,id==235 || id==250?graphics::accent:graphics::ink);
+            return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
+        }
+        if (m==WM_DRAWITEM) {self->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
+        if (m==WM_NOTIFY) {
+            auto* nm=reinterpret_cast<NMHDR*>(l);
+            if (nm->code==NM_CUSTOMDRAW && (nm->idFrom==206 || (nm->idFrom>=216 && nm->idFrom<=219))) {
+                SetWindowLongPtrW(hwnd,DWLP_MSGRESULT,graphics::slider(*reinterpret_cast<NMCUSTOMDRAW*>(l)));return TRUE;
+            }
+        }
+#endif
+        if (self->filling) return FALSE;
         try {
             if (m==WM_COMMAND) {
                 int id=LOWORD(w);
+#ifdef SCFX_DIRECT
+                if ((id==230 || id==233 || id==234) && HIWORD(w)==BN_CLICKED) {
+                    self->page(id);return TRUE;
+                }
+#endif
 #ifndef SCFX_DIRECT
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;
@@ -206,6 +288,9 @@ class Editor final : public CPluginView {
                 auto value=SendMessageW(slider,TBM_GETPOS,0,0)/100.;
                 self->ctl->beginEdit(parameter);self->ctl->setParamNormalized(parameter,value);
                 self->ctl->performEdit(parameter,value);self->ctl->endEdit(parameter);
+#ifdef SCFX_DIRECT
+                self->showMacros();
+#endif
             } else if (m==WM_TIMER) {
 #ifndef SCFX_DIRECT
                 if (!SendDlgItemMessageW(hwnd,213,CB_GETDROPPEDSTATE,0,0) && !SendDlgItemMessageW(hwnd,214,CB_GETDROPPEDSTATE,0,0)) {
@@ -213,10 +298,16 @@ class Editor final : public CPluginView {
                 }
 #endif
                 self->ctl->command("status");
-                self->put(211,self->ctl->status);
 #ifdef SCFX_DIRECT
+                const auto& status=self->ctl->status;
+                const auto split=status.find('\n');
+                self->put(211,split==status.npos?status:status.substr(split+1));
+                if (split!=status.npos) self->put(235,status.substr(0,split));
+                self->showMacros();
                 for (unsigned i=0;i<4;++i)
                     SendDlgItemMessageW(hwnd,216+i,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(i+1)+0.5));
+#else
+                self->put(211,self->ctl->status);
 #endif
                 SendDlgItemMessageW(hwnd,206,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(kWet)+0.5));
             }
@@ -224,6 +315,9 @@ class Editor final : public CPluginView {
         return FALSE;
     }
 public:
+#ifdef SCFX_DIRECT
+    ~Editor() override {DeleteObject(bg); DeleteObject(edit); DeleteObject(heading); DeleteObject(mono);}
+#endif
     explicit Editor(Controller* c):ctl(c) { rect={0,0,650,450}; }
     tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
         return type && !std::strcmp(type,kPlatformTypeHWND)?kResultTrue:kResultFalse;

@@ -70,6 +70,15 @@ static bool checkAudio(IPluginFactory* factory, HostApplication* host,IEditContr
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     ok=ok && left.back()==0.375f && right.back()==-0.1875f;
+    if (ok) {
+        for (int i=0;i<110;++i) audio->process(data);
+        SendMessageW(dialog,WM_TIMER,1,0);
+        wchar_t meter[128]{};
+        GetDlgItemTextW(dialog,235,meter,128);
+        const std::wstring measured(meter);
+        ok=measured.find(L" %")!=measured.npos && measured.find(L" UGens")!=measured.npos &&
+            measured.find(L"/     0 UGens")==measured.npos;
+    }
     if (!ok) {
         SendMessageW(dialog,WM_TIMER,1,0);
         wchar_t status[512]{};
@@ -178,6 +187,17 @@ int wmain(int argc,wchar_t** argv) {
     GetDlgItemTextW(dlg,222,label,64);
     if (std::wstring(label)!=L"" || controller->normalizedParamToPlain(2,0.5)!=6050 || controller->getParameterInfo(3,info)!=kResultOk ||
         !(info.flags&ParameterInfo::kIsHidden)) return 11;
+    SetDlgItemTextW(dlg,204,L"{ |input| LPF.ar(input, 1800) }");
+    SendDlgItemMessageW(dlg,234,BM_CLICK,0,0);
+    wchar_t sheet[4096]{};
+    GetDlgItemTextW(dlg,232,sheet,4096);
+    if (std::wstring(sheet).find(L"freq:Hz = 1800")==std::wstring::npos ||
+        std::wstring(sheet).find(L"SCMixer")==std::wstring::npos) {std::fwprintf(stderr,L"Fiche: %ls\n",sheet);return 12;}
+    SendDlgItemMessageW(dlg,230,BM_CLICK,0,0);
+    GetDlgItemTextW(dlg,232,sheet,4096);
+    if (std::wstring(sheet).find(L"@range")==std::wstring::npos) return 13;
+    SendDlgItemMessageW(dlg,233,BM_CLICK,0,0);
+    if (!(GetWindowLongPtrW(GetDlgItem(dlg,204),GWL_STYLE)&WS_VISIBLE)) return 14;
     if (!checkAudio(factory,host,controller,dlg)) return 8;
 #endif
     view->removed(); view=nullptr; DestroyWindow(parent);
