@@ -174,7 +174,10 @@ int wmain(int argc,wchar_t** argv) {
     GetDlgItemTextW(dlg,220,label,64);
     if (std::wstring(label)!=L"volume" || controller->getParameterInfo(2,info)!=kResultOk ||
         info.id!=2 || std::u16string(info.title)!=u"cutoff" ||
-        (GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE)) return 11;
+        !(GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE)) return 11;
+    GetDlgItemTextW(dlg,222,label,64);
+    if (std::wstring(label)!=L"Macro 3" || controller->getParameterInfo(3,info)!=kResultOk ||
+        std::u16string(info.title)!=u"Macro 3") return 11;
     if (!checkAudio(factory,host,controller,dlg)) return 8;
 #endif
     view->removed(); view=nullptr; DestroyWindow(parent);

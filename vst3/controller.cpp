@@ -36,13 +36,8 @@ class Editor final : public CPluginView {
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
 #ifdef SCFX_DIRECT
     void showMacros() {
-        for (unsigned i=0;i<ctl->macroNames.size();++i) {
-            const auto& name=ctl->macroNames[i];
-            put(220+i,name);
-            const auto visibility=name.empty()?SW_HIDE:SW_SHOWNA;
-            ShowWindow(GetDlgItem(panel,220+i),visibility);
-            ShowWindow(GetDlgItem(panel,216+i),visibility);
-        }
+        for (unsigned i=0;i<ctl->macroNames.size();++i)
+            put(220+i,ctl->macroTitle(i));
     }
 #endif
     void display() {
@@ -288,7 +283,7 @@ void Controller::updateMacroNames() {
     if (names==macroNames) return;
     macroNames=std::move(names);
     for (unsigned i=0;i<macroNames.size();++i) {
-        const auto title=macroNames[i].empty()?"Libre "+std::to_string(i+1):macroNames[i];
+        const auto title=macroTitle(i);
         if (auto* p=parameters.getParameter(i+1)) {
             auto& info=p->getInfo();
             UString(info.title,128).fromAscii(title.c_str());
@@ -303,7 +298,7 @@ tresult PLUGIN_API Controller::initialize(FUnknown* host) {
     if (result==kResultOk) parameters.addParameter(STR16("Dry/Wet"),nullptr,0,1.,ParameterInfo::kCanAutomate,kWet);
 #ifdef SCFX_DIRECT
     if (result==kResultOk) {
-        const TChar* names[]={STR16("Libre 1"),STR16("Libre 2"),STR16("Libre 3"),STR16("Libre 4")};
+        const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
         for (unsigned i=0;i<4;++i) parameters.addParameter(names[i],nullptr,0,0.,ParameterInfo::kCanAutomate,i+1);
     }
 #endif

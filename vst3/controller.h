@@ -9,6 +9,9 @@ public:
 #ifdef SCFX_DIRECT
     std::array<std::string,4> macroNames{};
     void updateMacroNames();
+    std::string macroTitle(unsigned i) const {
+        return macroNames[i].empty()?"Macro "+std::to_string(i+1):macroNames[i];
+    }
 #else
     std::string portList, routeKeys[2]{"-","-"};
     Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
