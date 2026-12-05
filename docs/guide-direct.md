@@ -4,7 +4,7 @@ Direct applique une formule SuperCollider au son d’une piste stéréo. Les arg
 
 ## Installer et entendre le premier effet
 
-Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/releases/download/direct-v1.1.0/Timox-SC-FX-Direct-1.1.0-Setup-x64.exe), le VST3 et les presets sont copiés automatiquement. Installez SuperCollider comme indiqué à l’étape 1, lancez l’installateur Direct, puis passez à l’étape 4. La désinstallation depuis les applications Windows conserve votre bibliothèque de presets.
+Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/releases/download/direct-v1.1.1/Timox-SC-FX-Direct-1.1.1-Setup-x64.exe), le VST3 et les presets sont copiés automatiquement. Installez SuperCollider comme indiqué à l’étape 1, lancez l’installateur Direct, puis passez à l’étape 4. La désinstallation depuis les applications Windows conserve votre bibliothèque de presets.
 
 1. Installez SuperCollider **3.14.1 x64** dans `C:\Program Files\SuperCollider-3.14.1`.
 2. Décompressez le ZIP Direct. Copiez le dossier entier **Timox SC FX Direct.vst3** dans `C:\Program Files\Common Files\VST3`. Si Windows refuse de remplacer la version précédente, fermez l’hôte qui l’utilise.
@@ -13,6 +13,8 @@ Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/
 5. Ouvrez l’éditeur, choisissez **Direct - Division douce**, cliquez sur **Charger**, puis sur **Start SC**. Placez **Dry/Wet** à 100 %. En déplaçant **diviseur** de gauche à droite, vous entendez le niveau baisser. À droite, l’amplitude vaut le quart de l’original.
 
 ![Égaliseur paramétrique dans Direct, avec trois curseurs et une toile incluant Dry/Wet.](images/direct.png)
+
+**État du moteur.** L’indication au-dessus du code distingue SC arrêté, une session ouverte en attente de son premier effet valide, et SC actif. La sortie du compilateur apparaît juste sous la fonction. Si une nouvelle évaluation échoue, le dernier effet compilé continue de traiter le son. Vérifiez aussi Dry/Wet pour entendre le signal traité.
 
 ## Lire la toile et la fiche DSP
 
@@ -38,6 +40,24 @@ Collez cette fonction dans **Fonction SuperCollider**. Appuyez sur **Entrée** p
 - **`input`** reçoit les deux canaux de la piste. **`diviseur`** est le nom que vous avez donné au premier curseur. Avec `|input, frequence, gain|`, vous obtenez deux curseurs, **frequence** et **gain**. Direct affiche jusqu’à quatre arguments après l’entrée.
 - **`var sortie`** est une variable locale. Déclarez les variables locales au début de la fonction. Terminez les instructions intermédiaires par un point-virgule. La dernière expression, ici `sortie`, fournit le signal de sortie.
 - Une ligne commençant par **`//`** permet d’annoter le code. Direct reconnaît spécialement **`// @range nom minimum maximum`** sur sa propre ligne. Utilisez exactement le nom de l’argument, deux nombres finis, un minimum strictement inférieur au maximum et un point pour les décimales. Sans déclaration de bornes, le curseur parcourt 0 à 1.
+
+## Déclarer une paire de valeurs stéréo
+
+Dans le preset **Stereo delay**, `var temps = [0.12, 0.185];` donne un nom aux deux durées : 120 ms à gauche et 185 ms à droite. Placez la déclaration au début de la fonction, puis passez `temps` à `DelayN.ar(input, 0.25, temps)`.
+
+Pour automatiser chaque côté, exposez deux arguments numériques et construisez le tableau dans la fonction. Réglez **gaucheMs** sur **120** et **droiteMs** sur **185** pour retrouver le son du preset.
+
+```supercollider
+// @range gaucheMs 0 250
+// @range droiteMs 0 250
+{ |input, gaucheMs, droiteMs|
+    // DelayN attend des secondes, le curseur affiche des millisecondes.
+    var temps = [gaucheMs, droiteMs] / 1000;
+    DelayN.ar(input, 0.25, temps) * 0.7
+}
+```
+
+Le deuxième argument de `DelayN`, 0.25, réserve 250 ms par canal. Les deux curseurs respectent cette limite. L'indicateur **CPU DSP** mesure le coût de calcul du FX ; les valeurs du tableau règlent le retard appliqué au son.
 
 ## Trois façons d’obtenir un délai de 4 à 10 ms
 

@@ -102,7 +102,18 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
 tresult PLUGIN_API Processor::notify(IMessage* msg) {
     if (!msg || !msg->getMessageID()) return kInvalidArgument;
     std::string_view action=msg->getMessageID();
-    if (action=="status") return sendTextMessage(runtime.status().c_str());
+    if (action=="status") {
+#ifdef SCFX_DIRECT
+        auto reply=owned(allocateMessage());
+        if (!reply) return kResultFalse;
+        auto text=runtime.status();
+        reply->setMessageID("direct-status");
+        reply->getAttributes()->setBinary("text",text.data(),static_cast<uint32>(text.size()));
+        return sendMessage(reply);
+#else
+        return sendTextMessage(runtime.status().c_str());
+#endif
+    }
     #ifndef SCFX_DIRECT
     if (action=="route-start") {
         if (active && (!routing || chainMode)) runtime.startRouting(processSetup.sampleRate);

@@ -13,6 +13,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <vector>
 
 namespace timox::scfx {
 namespace {
@@ -55,6 +56,49 @@ fs::path resources() {
     return fs::path(name).parent_path().parent_path()/L"Resources"/L"direct";
 }
 
+// Restrict inherited handles to sclang's streams, even when the host has other inheritable handles.
+struct CompilerStreams {
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES),nullptr,TRUE};
+    HANDLE log, input;
+    std::vector<unsigned char> storage;
+    PPROC_THREAD_ATTRIBUTE_LIST list=nullptr;
+    explicit CompilerStreams(const fs::path& path) :
+        log(CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,&security,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr)),
+        input(CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&security,OPEN_EXISTING,0,nullptr)) {}
+    void configure(STARTUPINFOEXW& si) {
+        SIZE_T size=0;
+        InitializeProcThreadAttributeList(nullptr,1,0,&size);
+        storage.resize(size);
+        auto* attrs=reinterpret_cast<PPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+        if (log==INVALID_HANDLE_VALUE || input==INVALID_HANDLE_VALUE ||
+            !InitializeProcThreadAttributeList(attrs,1,0,&size)) throw std::runtime_error("Cannot open compiler log.");
+        list=attrs;
+        handles[0]=log; handles[1]=input;
+        if (!UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,handles,sizeof(handles),nullptr,nullptr))
+            throw std::runtime_error("Cannot redirect compiler output.");
+        si.lpAttributeList=list;
+        si.StartupInfo.cb=sizeof(si); si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+        si.StartupInfo.hStdOutput=si.StartupInfo.hStdError=log; si.StartupInfo.hStdInput=input;
+    }
+    HANDLE handles[2]{};
+    ~CompilerStreams() {
+        if (list) DeleteProcThreadAttributeList(list);
+        if (input!=INVALID_HANDLE_VALUE) CloseHandle(input);
+        if (log!=INVALID_HANDLE_VALUE) CloseHandle(log);
+    }
+};
+std::string compilerError(const fs::path& dir) {
+    std::ifstream log(dir/L"sclang.log");
+    std::string line,details;
+    while (std::getline(log,line) && details.size()<8000) {
+        if (details.empty() && line.find("ERROR:")==line.npos) continue;
+        if (line=="cleaning up OSC") break;
+        details+=line.substr(0,8000-details.size())+"\r\n";
+    }
+    if (!details.empty()) return details;
+    std::ifstream fallback(dir/L"error.txt"); std::getline(fallback,line);
+    return line.empty()?"Compilation interrompue sans diagnostic.":line;
+}
 // Only paths controlled by the plug-in enter the command line. The user's formula is read from disk.
 std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::atomic<bool>& cancel) {
     const auto ranges=macroRanges(code,argumentLabels(code));
@@ -67,10 +111,13 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
     auto quote=[](const fs::path& path){return L"\""+path.wstring()+L"\"";};
     std::wstring cmd=quote(exe)+L" -D -u 0 -a --include-path "+quote(sc/L"SCClassLibrary")+
         L" --include-path "+quote(bundle/L"SystemOverwrites")+L" "+quote(bundle/L"compile.scd")+L" "+quote(work.path);
-    STARTUPINFOW si{sizeof(si)};
     PROCESS_INFORMATION process{};
-    if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,
-                        sc.c_str(),&si,&process)) throw std::runtime_error("Cannot launch sclang.");
+    {
+        CompilerStreams streams(work.path/L"sclang.log");
+        STARTUPINFOEXW si{}; streams.configure(si);
+        if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT,nullptr,
+                            sc.c_str(),&si.StartupInfo,&process)) throw std::runtime_error("Cannot launch sclang.");
+    }
     CloseHandle(process.hThread);
     auto until=std::chrono::steady_clock::now()+std::chrono::seconds(40);
     while (WaitForSingleObject(process.hProcess,50)==WAIT_TIMEOUT) {
@@ -82,9 +129,7 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
     DWORD exitCode=1; GetExitCodeProcess(process.hProcess,&exitCode); CloseHandle(process.hProcess);
     auto def=work.path/L"timoxDirect.scsyndef";
     if (exitCode || !fs::is_regular_file(def)) {
-        std::ifstream error(work.path/L"error.txt"); std::string message;
-        std::getline(error,message);
-        throw std::runtime_error(message.empty()?"SC compilation failed.":message);
+        throw std::runtime_error(compilerError(work.path));
     }
     return std::make_unique<Engine>(rate,def,sc/L"plugins",ranges);
 }
@@ -99,11 +144,12 @@ struct Runtime::Impl {
     std::atomic<unsigned> readers{0};
     std::array<std::atomic<float>,4> macros{{0.f,0.f,0.f,0.f}};
     std::atomic<float> wet{1};
-    std::string code, message="Stopped.";
+    std::string code, message="";
     unsigned long long revision=0;
     std::array<std::array<float,Engine::latency+1>,2> dry{};
     int position=0;
     bool wasProcessing=false;
+    bool sessionOpen=false;
 
     void replace(std::unique_ptr<Engine> next) {
         std::unique_ptr<Engine> previous(graph.exchange(next.release()));
@@ -117,16 +163,16 @@ struct Runtime::Impl {
                 std::unique_lock<std::mutex> lock(mutex);
                 changed.wait(lock,[&]{return cancel.load() || revision!=last;});
                 if (cancel.load()) break;
-                text=code; last=revision; message="Compiling SC...";
+                text=code; last=revision; message="Compilation en cours…";
             }
             try {
                 auto result=compile(rate,text,cancel);
                 std::lock_guard<std::mutex> lock(mutex);
                 if (last==revision && !cancel.load()) {
-                    replace(std::move(result)); message="Running - embedded scsynth";
+                    replace(std::move(result)); message="Compilation réussie.";
                 }
             } catch (const std::exception& e) {
-                std::lock_guard<std::mutex> lock(mutex); message=e.what();
+                std::lock_guard<std::mutex> lock(mutex); if (last==revision) message=std::string("Échec de compilation :\r\n")+e.what();
             }
         }
         replace(nullptr);
@@ -139,27 +185,28 @@ void Runtime::start(double rate,const std::string& code) {
     stop();
     if (!std::isfinite(rate) || rate<1 || rate>768000) return;
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    impl_->cancel=false; impl_->code=code; impl_->revision=1; impl_->message="Compiling SC...";
-    try {impl_->worker=std::thread(&Impl::run,impl_.get(),rate);}
+    impl_->cancel=false; impl_->code=code; impl_->revision=1; impl_->message="Compilation en cours…";
+    try {impl_->worker=std::thread(&Impl::run,impl_.get(),rate);impl_->sessionOpen=true;}
     catch (const std::exception& e) {impl_->message=e.what();}
 }
 void Runtime::evaluate(const std::string& code) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    if (!impl_->worker.joinable()) {impl_->message="Start SC before evaluating."; return;}
+    if (!impl_->worker.joinable()) {impl_->message="Cliquez sur Start SC pour lancer la première compilation."; return;}
     impl_->code=code; ++impl_->revision; impl_->changed.notify_one();
 }
 void Runtime::stop() {
-    {std::lock_guard<std::mutex> lock(impl_->mutex); impl_->cancel=true;}
+    {std::lock_guard<std::mutex> lock(impl_->mutex); impl_->cancel=true;impl_->sessionOpen=false;}
     impl_->changed.notify_one();
     if (impl_->worker.joinable()) impl_->worker.join();
-    std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message="Stopped.";
+    std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message="";
 }
 std::string Runtime::status() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     ++impl_->readers;
     const auto graph=impl_->graph.load();
     struct Reader { std::atomic<unsigned>& count; ~Reader(){--count;} } reader{impl_->readers};
-    return (graph?graph->meter():"CPU DSP  —     /     0 UGens")+"\n"+impl_->message;
+    return (graph?graph->meter():"CPU DSP  —     /     0 UGens")+"\n"+
+        (graph?"SC actif · effet en cours":impl_->sessionOpen?"SC en attente · aucun effet actif":"SC arrêté")+"\n"+impl_->message;
 }
 void Runtime::setMacro(unsigned index,float value) noexcept { impl_->macros[index].store(value,std::memory_order_relaxed); }
 float Runtime::macro(unsigned index) const noexcept { return impl_->macros[index].load(std::memory_order_relaxed); }

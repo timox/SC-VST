@@ -49,7 +49,7 @@ add_test(NAME scfx_editor COMMAND scfx_editor_test "$<TARGET_FILE:TimoxScFx>")
 option(SCFX_BUILD_DIRECT "Build the embedded SuperCollider edition" OFF)
 if(SCFX_BUILD_DIRECT)
     include(direct/engine.cmake)
-    set(PROJECT_VERSION 1.1.0)
+    set(PROJECT_VERSION 1.1.1)
     smtg_add_vst3plugin(TimoxScFxDirect PACKAGE_NAME "Timox SC FX Direct" SOURCES_LIST
         vst3/controller.cpp vst3/processor.cpp vst3/factory.cpp vst3/editor.rc direct/Runtime.cpp
         "${public_sdk_SOURCE_DIR}/source/main/dllmain.cpp")

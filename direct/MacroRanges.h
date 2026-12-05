@@ -69,8 +69,12 @@ inline MacroRanges macroRanges(const std::string& code,const std::array<std::str
     for (auto& range:ranges) range={0.f,1.f};
     std::istringstream lines(code);
     std::string line;
+    unsigned lineNumber=0;
     while (std::getline(lines,line)) {
+        ++lineNumber;
         const auto start=line.find_first_not_of(" \t\r");
+        if (start!=line.npos && line.compare(start,6,"@range")==0)
+            throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : écrivez // @range au début de la ligne.");
         if (start==line.npos || line.compare(start,2,"//")) continue;
         std::istringstream fields(line.substr(start+2));
         fields.imbue(std::locale::classic());

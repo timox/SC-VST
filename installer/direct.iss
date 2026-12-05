@@ -1,6 +1,6 @@
 ﻿; Build from the payload of the published Direct ZIP.
 #define Product "Timox SC FX Direct"
-#define Version "1.1.0"
+#define Version "1.1.1"
 #define Bundle Product + ".vst3"
 #ifndef Payload
   #error Pass /DPayload=<extracted Direct ZIP directory>
@@ -38,7 +38,7 @@ RestartApplications=no
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-OutputBaseFilename=Timox-SC-FX-Direct-1.1.0-Setup-x64
+OutputBaseFilename=Timox-SC-FX-Direct-1.1.1-Setup-x64
 UninstallDisplayName={#Product}
 SetupLogging=yes
 

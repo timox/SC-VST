@@ -40,6 +40,7 @@ class Editor final : public CPluginView {
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
 #ifdef SCFX_DIRECT
     int tab=233;
+    std::string displayedStatus;
     std::array<std::string,4> units{};
     void refreshModel() {
         ctl->updateMacroNames();
@@ -242,9 +243,9 @@ class Editor final : public CPluginView {
         if (m==WM_CTLCOLORSTATIC || m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLORBTN) {
             const auto dc=reinterpret_cast<HDC>(w);
             const int id=GetDlgCtrlID(reinterpret_cast<HWND>(l));
-            const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232;
+            const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232 || id==211;
             SetBkColor(dc,field?graphics::surface:graphics::background);
-            SetTextColor(dc,id==235 || id==250?graphics::accent:graphics::ink);
+            SetTextColor(dc,id==235 || id==236 || id==250?graphics::accent:graphics::ink);
             return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
         }
         if (m==WM_DRAWITEM) {self->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
@@ -300,9 +301,17 @@ class Editor final : public CPluginView {
                 self->ctl->command("status");
 #ifdef SCFX_DIRECT
                 const auto& status=self->ctl->status;
-                const auto split=status.find('\n');
-                self->put(211,split==status.npos?status:status.substr(split+1));
-                if (split!=status.npos) self->put(235,status.substr(0,split));
+                if (status!=self->displayedStatus) {
+                    const auto first=status.find('\n');
+                    const auto second=first==status.npos?status.npos:status.find('\n',first+1);
+                    if (second!=status.npos) {
+                        self->put(235,status.substr(0,first));
+                        self->put(236,status.substr(first+1,second-first-1));
+                        const auto diagnostic=status.substr(second+1);
+                        if (text(hwnd,211)!=diagnostic) self->put(211,diagnostic);
+                    }
+                    self->displayedStatus=status;
+                }
                 self->showMacros();
                 for (unsigned i=0;i<4;++i)
                     SendDlgItemMessageW(hwnd,216+i,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(i+1)+0.5));
@@ -392,7 +401,16 @@ tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
 IPlugView* PLUGIN_API Controller::createView(FIDString view) {
     return view && !std::strcmp(view,ViewType::kEditor)?new Editor(this):nullptr;
 }
-#ifndef SCFX_DIRECT
+#ifdef SCFX_DIRECT
+tresult PLUGIN_API Controller::notify(IMessage* msg) {
+    if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"direct-status")) {
+        const void* data=nullptr; uint32 size=0;
+        if (msg->getAttributes()->getBinary("text",data,size)!=kResultOk || !data || size>16384) return kResultFalse;
+        status.assign(static_cast<const char*>(data),size);return kResultOk;
+    }
+    return EditController::notify(msg);
+}
+#else
 tresult PLUGIN_API Controller::notify(IMessage* msg) {
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"route-ports")) {
         const void* data=nullptr; uint32 size=0;

@@ -4,6 +4,7 @@
 namespace timox::scfx {
 class Controller final : public Steinberg::Vst::EditController {
 public:
+    Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     Preset preset;
     std::string status;
 #ifdef SCFX_DIRECT
@@ -14,7 +15,6 @@ public:
     }
 #else
     std::string portList, routeKeys[2]{"-","-"};
-    Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     void applyRoutes();
 #endif
     static Steinberg::FUnknown* create(void*) {return static_cast<Steinberg::Vst::IEditController*>(new Controller);}

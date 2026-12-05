@@ -79,6 +79,27 @@ static bool checkAudio(IPluginFactory* factory, HostApplication* host,IEditContr
         ok=measured.find(L" %")!=measured.npos && measured.find(L" UGens")!=measured.npos &&
             measured.find(L"/     0 UGens")==measured.npos;
     }
+    if (ok) {
+        auto checkDisplay=[&](const wchar_t* state,const wchar_t* diagnostic) {
+            for (int attempt=0;attempt<400;++attempt) {
+                SendMessageW(dialog,WM_TIMER,1,0);
+                wchar_t engine[128]{},log[2048]{};
+                GetDlgItemTextW(dialog,236,engine,128);
+                GetDlgItemTextW(dialog,211,log,2048);
+                if (wcsstr(engine,state) && wcsstr(log,diagnostic)) return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            }
+            return false;
+        };
+        SetDlgItemTextW(dialog,204,L"{ |input| input * unknownGain }");
+        SendDlgItemMessageW(dialog,209,BM_CLICK,0,0);
+        ok=checkDisplay(L"SC actif",L"unknownGain");
+        SendDlgItemMessageW(dialog,210,BM_CLICK,0,0);
+        ok=ok && checkDisplay(L"SC arr",L"");
+        SetDlgItemTextW(dialog,204,L"@range gauche 0.001 0.7\r\n{ |input, gauche| input * gauche }");
+        SendDlgItemMessageW(dialog,208,BM_CLICK,0,0);
+        ok=ok && checkDisplay(L"SC en attente",L"// @range");
+    }
     if (!ok) {
         SendMessageW(dialog,WM_TIMER,1,0);
         wchar_t status[512]{};
