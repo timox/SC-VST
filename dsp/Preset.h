@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <array>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -10,6 +11,7 @@ struct Preset {
     std::string code = "{ |input| DelayN.ar(input, 0.25, [0.12, 0.185]) * 0.7 }";
     std::string notes;
     bool automatic = false;
+    std::array<float,4> macros{};
     float wet = 1.f;
     static constexpr size_t limit = 131072;
     std::string encode() const {
@@ -20,6 +22,10 @@ struct Preset {
             uint32_t length = static_cast<uint32_t>(field->size());
             bytes.append(reinterpret_cast<const char*>(&length), sizeof length);
             bytes += *field;
+        }
+        if (macros!=std::array<float,4>{}) {
+            bytes+="MAC1";
+            bytes.append(reinterpret_cast<const char*>(macros.data()),sizeof macros);
         }
         return bytes;
     }
@@ -40,7 +46,11 @@ struct Preset {
             bytes.remove_prefix(length);
             if (field->find('\0')!=std::string::npos) return false;
         }
-        if (!bytes.empty()) return false;
+        if (!bytes.empty()) {
+            if (bytes.size()!=4+sizeof macros || bytes.substr(0,4)!="MAC1") return false;
+            std::memcpy(p.macros.data(),bytes.data()+4,sizeof macros);
+            for (float v:p.macros) if (!(v>=0 && v<=1)) return false;
+        }
         *this=std::move(p);
         return true;
     }

@@ -9,6 +9,7 @@
 #include "../dsp/Preset.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -17,7 +18,7 @@
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 #ifdef SCFX_DIRECT
-static bool checkAudio(IPluginFactory* factory, HostApplication* host) {
+static bool checkAudio(IPluginFactory* factory, HostApplication* host,IEditController* controller,HWND dialog) {
     IComponent* raw = nullptr;
     if (factory->createInstance(timox::scfx::ProcessorUid, IComponent::iid,
                                 reinterpret_cast<void**>(&raw)) != kResultOk) return false;
@@ -25,12 +26,14 @@ static bool checkAudio(IPluginFactory* factory, HostApplication* host) {
     FUnknownPtr<IAudioProcessor> audio(component);
     FUnknownPtr<IConnectionPoint> connection(component);
     if (!audio || !connection || component->initialize(host) != kResultOk) return false;
+    FUnknownPtr<IConnectionPoint> editor(controller);
+    editor->connect(connection); connection->connect(editor);
     ProcessSetup setup{kRealtime, kSample32, 127, 48000.};
     if (audio->setupProcessing(setup) != kResultOk || component->setActive(true) != kResultOk ||
         audio->getLatencySamples() != 64) return false;
     audio->setProcessing(true);
     timox::scfx::Preset preset;
-    preset.code = "{ |input| input * 0.5 }";
+    preset.code = "{ |input, a, b, c, d| input * d }";
     const auto bytes = preset.encode();
     auto start = owned(new HostMessage);
     start->setMessageID("start");
@@ -46,19 +49,34 @@ static bool checkAudio(IPluginFactory* factory, HostApplication* host) {
     data.numInputs = data.numOutputs = 1;
     data.inputs = data.outputs = &bus;
     data.numSamples = 127;
+    ParameterChanges automation(1);
+    int32 queueIndex=0,pointIndex=0;
+    automation.addParameterData(4,queueIndex)->addPoint(0,0.5,pointIndex);
+    data.inputParameterChanges=&automation;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(50);
     bool ok = false;
     while (std::chrono::steady_clock::now() < deadline) {
         left.fill(0.5f);
         right.fill(-0.25f);
         if (audio->process(data) != kResultOk) break;
+        if (ok && left.back()==0.375f && right.back()==-0.1875f) break;
         if (std::all_of(left.begin(),left.end(),[](float x){ return x == 0.25f; }) &&
             std::all_of(right.begin(),right.end(),[](float x){ return x == -0.125f; })) {
-            ok = true;
-            break;
+            if (ok) continue;
+            ok=true;
+            automation.clearQueue();
+            automation.addParameterData(4,queueIndex)->addPoint(0,0.75,pointIndex);
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    ok=ok && left.back()==0.375f && right.back()==-0.1875f;
+    if (!ok) {
+        SendMessageW(dialog,WM_TIMER,1,0);
+        wchar_t status[512]{};
+        GetDlgItemTextW(dialog,211,status,512);
+        std::fwprintf(stderr,L"Macro output %f / %f; %ls\n",left[0],right[0],status);
+    }
+    editor->disconnect(connection); connection->disconnect(editor);
     audio->setProcessing(false);
     component->setActive(false);
     component->terminate();
@@ -77,8 +95,12 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
     ProcessSetup setup{kRealtime,kSample32,512,48000.};
     if (audio->setupProcessing(setup)!=kResultOk || component->setActive(true)!=kResultOk) return false;
     editor->connect(processor); processor->connect(editor);
-    SendDlgItemMessageW(dlg,212,BM_CLICK,0,0);
     const bool duplex=std::wstring(sourceLabel)==L"scfx_router_peer.exe";
+    if (duplex) {
+        auto legacy=owned(new HostMessage);
+        legacy->setMessageID("route-start");
+        processor->notify(legacy);
+    } else SendDlgItemMessageW(dlg,212,BM_CLICK,0,0);
     bool applied=false, confirmed=false;
     std::array<float,512> left{},right{};
     float* channels[]={left.data(),right.data()};
@@ -101,7 +123,7 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
             }
             wchar_t status[300]{};
             GetDlgItemTextW(dlg,211,status,300);
-            confirmed=std::wstring(status).find(duplex?L"reception on, envoi on":L"reception on, envoi off")!=std::wstring::npos;
+            confirmed=std::wstring(status).find(duplex?L"reception on, envoi on":L"routes actives dans TimoxVasio")!=std::wstring::npos;
             if (i%192==0) std::wprintf(L"%ls\n",status);
         }
         left.fill(-0.375f);right.fill(0.25f);
@@ -144,11 +166,12 @@ int wmain(int argc,wchar_t** argv) {
     if (!GetDlgItem(dlg,212) || !GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
+#ifdef SCFX_DIRECT
+    if (!checkAudio(factory,host,controller,dlg)) return 8;
+#endif
     view->removed(); view=nullptr; DestroyWindow(parent);
     controller->terminate(); controller=nullptr;
-#ifdef SCFX_DIRECT
-    if (!checkAudio(factory, host)) return 8;
-#endif
+
     host=nullptr; factory=nullptr;
     exit(); FreeLibrary(module);
     std::puts("VST3 editor loaded with preset text and Start SC control.");

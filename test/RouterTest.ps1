@@ -33,3 +33,12 @@ $state.configuredRoutes=@($other,@{id='busy';sourceEndpointId='z';destinationEnd
 try {Switch-RouterRoutes $state @() $outgoing; throw 'Unexpected success.'}
 catch {if ($_ -notmatch 'Input already routed by busy'){throw}}
 'Passed stereo receive, send, duplex, conflict, capture and cleanup.'
+
+$peer=@{pid=61;processName='scsynth.exe';routingInstance='slot6'}
+$patch=@(Chain-Cables $ports @($win.key,$dest.key) $bridge $null 'chain.')
+Assert ($patch.Count -eq 2 -and $patch[0].capture.processId -eq 71 -and $patch[1].destination -eq $dest.live[1]) 'Direct stereo patch.'
+$wet=@(Chain-Cables $ports @($source.key,$dest.key) $bridge $peer 'chain.')
+Assert ($wet.Count -eq 4 -and $wet[0].source -eq $source.live[0] -and $wet[0].destination -eq 'virtual:TimoxVasio:61:input:1' -and $wet[3].source -eq 'virtual:TimoxVasio:61:output:2' -and $wet[3].destination -eq $dest.live[1]) 'Processed external chain.'
+$hostLoop=@(Chain-Cables $ports @('-','-') $bridge $peer 'chain.')
+Assert ($hostLoop[0].leg -eq 'send' -and $hostLoop[1].leg -eq 'receive') 'Processed track loop.'
+Assert (@(Chain-Cables $ports @('-','-') $bridge $null 'chain.').Count -eq 0) 'Dry track uses no routes.'

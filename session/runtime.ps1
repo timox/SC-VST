@@ -29,7 +29,17 @@ function Reserve($Client,[int]$First) {
     }
     throw 'No free TimoxVasio instance slot.'
 }
+$factory=[IntPtr]::Zero
 try {
+    # The engine checks both the mapping and the registered ASIO module on successive scans.
+    # Hold the COM class factory for this relay without opening another ASIO audio stream.
+    Add-Type -Namespace ScFx -Name DriverFactory -MemberDefinition '
+        [System.Runtime.InteropServices.DllImport("ole32.dll", PreserveSig=false)]
+        public static extern void CoGetClassObject(ref Guid clsid, uint context, IntPtr server,
+            ref Guid iid, out IntPtr factory);'
+    $driver=[guid]'{A4D39126-78CB-4D89-9E0A-54494D4F5856}'
+    $iid=[guid]'00000001-0000-0000-C000-000000000046'
+    [ScFx.DriverFactory]::CoGetClassObject([ref]$driver,1,[IntPtr]::Zero,[ref]$iid,[ref]$factory)
     Write-Session status 'Waiting for TimoxVasio...'
     $initial=Wait-For {try {$state=Get-State;if(Get-Client $state $PID powershell.exe){$state}}catch {}} 'TimoxVasio engine unavailable.'
     if ($initial.engine.sampleRate -ne $Rate){throw "DAW rate $Rate Hz; TimoxVasio rate $($initial.engine.sampleRate) Hz."}
@@ -41,7 +51,7 @@ try {
     $bridge=Get-Client (Get-State) $PID powershell.exe
     if ($bridge.routingProcessStart -ne $bridgeBirth){throw 'ASIO client changed.'}
     $bridgeSlot=Reserve $bridge $first
-    if (Test-Path "$Session/router") {
+    if ((Test-Path "$Session/router") -and !(Test-Path "$Session/edit-1.scd")) {
         . "$PSScriptRoot/router.ps1"
         Run-Router
     }
@@ -74,6 +84,10 @@ try {
     $bridge=Get-Client $state $PID powershell.exe
     $peer=Get-Client $state $audio.Id scsynth.exe
     if($bridge.routingInstance -ne "slot$bridgeSlot" -or $peer.routingInstance -ne "slot$scSlot"){throw 'Instance claim lost.'}
+    if (Test-Path "$Session/router") {
+        . "$PSScriptRoot/router.ps1"
+        Run-Router
+    }
     $cables=@(Get-Cables $bridge $peer $scSlot)
     foreach($c in $cables){$c.stable.id=$prefix+($c.stable.id -replace '^com\.timoxvasio\.scfx\.\d+\.','')}
     Update-Routes $cables $false
@@ -102,5 +116,6 @@ finally {
         else {Update-Routes $cables $true}
     } catch {$result+=' Route cleanup: '+$_.Exception.Message}}
     foreach($child in $children){if(!$child.HasExited){$child.Kill();$null=$child.WaitForExit(3000)};$child.Dispose()}
+    if ($factory -ne [IntPtr]::Zero) {$null=[Runtime.InteropServices.Marshal]::Release($factory)}
     Write-Session done $result
 }

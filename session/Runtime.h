@@ -12,17 +12,22 @@ public:
     Runtime& operator=(const Runtime&) = delete;
 
     void start(double sampleRate, const std::string& code);
+    void startChain(double rate,const std::string& code);
     void startRouting(double sampleRate);
     void selectRoutes(const std::string& selection);
     std::string ports() const;
     void stop();
     void evaluate(const std::string& code);
     std::string status() const;
+#ifdef SCFX_DIRECT
+    void setMacro(unsigned index,float value) noexcept;
+    float macro(unsigned index) const noexcept;
+#endif
     void setMix(float normalized) noexcept;
     void process(float* const* input, float* const* output, int frames) noexcept;
 
 private:
-    void launch(double rate,const std::string& code,bool router);
+    void launch(double rate,const std::string& code,bool router,bool chain=false);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -46,7 +46,8 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
     Group_AddTail(world->mTopGroup, &graph->mNode);
 }
 
-void Engine::process(float* const* input, float* const* output, int frames, float wet) noexcept {
+void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,4>& macros) noexcept {
+    std::copy(macros.begin(),macros.end(),world->mControlBus);
     for (int i = 0; i < frames; ++i) {
         for (int ch = 0; ch < 2; ++ch) {
             const float sample = input && input[ch] ? input[ch][i] : 0.f;

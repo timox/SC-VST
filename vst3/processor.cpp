@@ -20,7 +20,15 @@ tresult PLUGIN_API Processor::setBusArrangements(SpeakerArrangement* in,int32 ni
 }
 void Processor::restore() {
 #ifndef SCFX_DIRECT
-    if (routing && active) {runtime.startRouting(processSetup.sampleRate); return;}
+    if (routing && active) {
+        if (chainMode) {
+            Preset local;
+            bool process=chainMode==2 && (requested || (preset.automatic &&
+                loadLocal(presetPath(preset.name),local) && local.code==preset.code));
+            runtime.startChain(processSetup.sampleRate,process?preset.code:std::string{});
+        } else runtime.startRouting(processSetup.sampleRate);
+        return;
+    }
 #endif
     Preset local;
     if (active && (requested || (preset.automatic && loadLocal(presetPath(preset.name),local) && local.code==preset.code)))
@@ -39,10 +47,16 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     if (active) runtime.stop();
 #ifndef SCFX_DIRECT
     readRouting(stream,routing,selection);
+    chainMode=0;
+    if (routing) { IBStreamer reader(stream,kLittleEndian); uint32 mode=0;
+        if (reader.readInt32u(mode) && mode<=2) chainMode=mode; }
     runtime.selectRoutes(selection);
 #endif
     preset=std::move(restored);
     requested=false;
+#ifdef SCFX_DIRECT
+    for (unsigned i=0;i<preset.macros.size();++i) runtime.setMacro(i,preset.macros[i]);
+#endif
     wet.store(preset.wet);
     runtime.setMix(preset.wet);
     restore();
@@ -51,12 +65,15 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
 tresult PLUGIN_API Processor::getState(IBStream* stream) {
     if (!stream) return kResultFalse;
     preset.wet=wet.load();
+#ifdef SCFX_DIRECT
+    for (unsigned i=0;i<preset.macros.size();++i) preset.macros[i]=runtime.macro(i);
+#endif
     auto data=preset.encode();
     IBStreamer writer(stream,kLittleEndian);
     if (!writer.writeInt32u(static_cast<uint32>(data.size())) || writer.writeRaw(data.data(),data.size())!=data.size()) return kResultFalse;
 #ifndef SCFX_DIRECT
     if (routing && (!writer.writeInt32u(static_cast<uint32>(selection.size())) ||
-        writer.writeRaw(selection.data(),selection.size())!=selection.size())) return kResultFalse;
+        writer.writeRaw(selection.data(),selection.size())!=selection.size() || !writer.writeInt32u(chainMode))) return kResultFalse;
 #endif
     return kResultOk;
 }
@@ -65,10 +82,14 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
         for (int32 i=0;i<changes->getParameterCount();++i) {
             auto* q=changes->getParameterData(i);
             int32 offset; ParamValue value;
-            if (q && q->getParameterId()==kWet && q->getPointCount() &&
+            if (q && q->getPointCount() &&
                 q->getPoint(q->getPointCount()-1,offset,value)==kResultOk && std::isfinite(value)) {
-                wet.store(static_cast<float>(std::clamp(value,0.,1.)));
-                runtime.setMix(wet.load());
+                const auto normalized=static_cast<float>(std::clamp(value,0.,1.));
+                const auto id=q->getParameterId();
+                if (id==kWet) {wet.store(normalized); runtime.setMix(normalized);}
+#ifdef SCFX_DIRECT
+                else if (id>=1 && id<=preset.macros.size()) runtime.setMacro(id-1,normalized);
+#endif
             }
         }
     }
@@ -84,7 +105,12 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
     if (action=="status") return sendTextMessage(runtime.status().c_str());
     #ifndef SCFX_DIRECT
     if (action=="route-start") {
-        if (!routing && active) runtime.startRouting(processSetup.sampleRate);
+        if (active && (!routing || chainMode)) runtime.startRouting(processSetup.sampleRate);
+        chainMode=0; routing=true; requested=false; return kResultOk;
+    }
+    if (action=="chain-start") {
+        if (active && (!routing || chainMode!=1)) runtime.startChain(processSetup.sampleRate,{});
+        chainMode=1;
         routing=true; requested=false; return kResultOk;
     }
     if (action=="route-list") {
@@ -109,7 +135,15 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
     const void* data=nullptr; uint32 size=0;
     if (msg->getAttributes()->getBinary("preset",data,size)!=kResultOk || !data ||
         !preset.decode({static_cast<const char*>(data),size})) return kInvalidArgument;
-    if (action=="start") {routing=false; requested=true; if (active) runtime.start(processSetup.sampleRate,preset.code);}
+    if (action=="start") {
+        requested=true;
+#ifdef SCFX_DIRECT
+        if (active) runtime.start(processSetup.sampleRate,preset.code);
+#else
+        routing=true; chainMode=2;
+        if (active) runtime.startChain(processSetup.sampleRate,preset.code);
+#endif
+    }
     if (action=="evaluate") runtime.evaluate(preset.code);
     return kResultOk;
 }

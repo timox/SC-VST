@@ -5,7 +5,7 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
 | **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Télécharger Direct (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
-| **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Start SC**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
+| **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Avec SuperCollider**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
 
@@ -19,6 +19,14 @@ Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur *
 
 ```supercollider
 { |input| LPF.ar(input, 1800) }
+```
+
+**Macro 1 à Macro 4** apparaissent dans la liste des paramètres automatisables de l’hôte et dans l’éditeur Direct. Chaque valeur va de 0 à 1. La formule reçoit ces valeurs dans l’ordre, après l’entrée stéréo. Les noms des arguments sont libres. Par exemple, automatisez **Macro 1** pour balayer le filtre de 100 Hz à 12 kHz et **Macro 2** pour ajuster le gain. Les formules à un seul argument continuent de fonctionner.
+
+```supercollider
+{ |input, frequence, gain|
+    LPF.ar(input, frequence.linexp(0, 1, 100, 12000)) * gain.linlin(0, 1, 0.25, 1)
+}
 ```
 
 ![Éditeur de Timox SC FX Direct avec la formule du délai stéréo, le réglage Dry/Wet et les boutons de démarrage et d’évaluation.](docs/images/direct.png)
@@ -41,17 +49,17 @@ Rouvrez l’éditeur, choisissez un nom dans **Preset**, puis cliquez sur **Char
 
 ## Routage depuis TimoxVasio SC FX
 
-Ouvrez **TimoxVasio SC FX** et cliquez sur **Routage inter-apps**. Choisissez les paires stéréo dans les deux listes, puis cliquez sur **Appliquer le routage**. La ligne d’état confirme la réception et l’envoi indépendamment.
+Cliquez sur **Sans traitement** pour ouvrir les ports de l’API TimoxVasio. Choisissez **IN** et **OUT**, puis **Appliquer les ports**. **Avec SuperCollider** insère la formule entre ces deux ports. **Sans traitement** rétablit le trajet direct. **Stop** retire les câbles de cette instance.
 
-| Pour… | Recevoir sur la piste | Envoyer la piste vers |
+| Trajet | IN | OUT |
 |---|---|---|
-| Écouter une application dans Renoise | Sortie de l’application | **Aucun envoi** |
-| Envoyer la piste vers un autre logiciel | **Entrée de la piste** | Entrée de l’autre logiciel |
-| Utiliser un effet externe en aller-retour | Sortie de l’effet externe | Entrée de l’effet externe |
+| Écouter une application sur la piste | Sortie de l’application | Sortie de la piste |
+| Envoyer la piste vers un autre logiciel | Entrée de la piste | Entrée de l’autre logiciel |
+| Relier deux applications | Sortie de la première | Entrée de la seconde |
 
-En aller-retour, l’insert envoie le signal qui arrive sur la piste et le remplace en sortie par le signal reçu. **Stop** retire les routes de l’insert. La capture montre les sélecteurs au repos, avant la connexion.
+La ligne d’état confirme la présence des câbles dans le graphe actif de l’API. Avec deux ports externes, le flux circule entre les applications et la piste hôte conserve son propre son. Les anciens projets gardent leur routage aller-retour jusqu’au choix d’un mode dans l’éditeur.
 
-![Éditeur de TimoxVasio SC FX avec le bouton Routage inter-apps et les sélecteurs Recevoir sur la piste et Envoyer la piste vers.](docs/images/external.png)
+![Éditeur de TimoxVasio SC FX avec les sélecteurs IN et OUT de part et d’autre du traitement facultatif.](docs/images/external.png)
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 

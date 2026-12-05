@@ -177,8 +177,9 @@ struct Runtime::Impl {
     }
 
     std::atomic<bool> router{};
-    std::string ports, selection;
-    unsigned routeRevision{};
+    std::string ports, selection="-\n-";
+    bool chain=false;
+    unsigned routeRevision{1};
     std::atomic<bool> receive{true}, send{true};
     std::atomic<unsigned long long> missedReturn{}, missedSend{}, skippedInput{};
 
@@ -194,7 +195,8 @@ struct Runtime::Impl {
                 edit=source; submitted=revision;
             }
             if (router) writeFile(dir/L"router",{});
-            else writeFile(dir/L"edit-1.scd",edit);
+            if (chain) writeFile(dir/L"chain",{});
+            if (!edit.empty()) writeFile(dir/L"edit-1.scd",edit);
             unsigned selected=0;
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
@@ -239,7 +241,8 @@ struct Runtime::Impl {
                         writeFile(dir/L"selection",std::to_string(routeRevision)+"\n"+selection);
                         selected=routeRevision;
                     }
-                } else if (!port) {
+                }
+                if (!edit.empty() && !port) {
                     auto text=readText(dir/L"language-port");
                     if (!text.empty()) {
                         const auto parsed=std::stoul(text);
@@ -307,6 +310,7 @@ void Runtime::start(double rate,const std::string& code) {
     launch(rate,code,false);
 }
 void Runtime::startRouting(double rate) { launch(rate,{},true); }
+void Runtime::startChain(double rate,const std::string& code) { launch(rate,code,true,true); }
 void Runtime::selectRoutes(const std::string& selection) {
     std::lock_guard<std::mutex> lock(impl_->state);
     impl_->selection=selection;
@@ -316,7 +320,7 @@ std::string Runtime::ports() const {
     std::lock_guard<std::mutex> lock(impl_->state);
     return impl_->ports;
 }
-void Runtime::launch(double rate,const std::string& code,bool router) {
+void Runtime::launch(double rate,const std::string& code,bool router,bool chain) {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
     impl_->stopLocked();
     if (!std::isfinite(rate) || rate<1 || rate>768000 || (!router && code.empty())) {
@@ -324,7 +328,7 @@ void Runtime::launch(double rate,const std::string& code,bool router) {
     }
     {
         std::lock_guard<std::mutex> state(impl_->state);
-        impl_->router=router; impl_->ports.clear();
+        impl_->chain=chain; impl_->router=router; impl_->ports.clear();
         impl_->source=code; ++impl_->revision;
         impl_->message=router?"Connexion a TimoxVasio...":"Starting SuperCollider...";
     }

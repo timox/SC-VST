@@ -10,7 +10,7 @@ class Engine {
 public:
     static constexpr int latency = 64;
     Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins);
-    void process(float* const* input, float* const* output, int frames, float wet) noexcept;
+    void process(float* const* input, float* const* output, int frames, float wet,const std::array<float,4>& macros) noexcept;
 
 private:
     struct Cleanup { void operator()(World*) const noexcept; };

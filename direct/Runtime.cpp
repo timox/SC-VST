@@ -96,6 +96,7 @@ struct Runtime::Impl {
     std::atomic<bool> cancel{false};
     std::atomic<Engine*> graph{nullptr};
     std::atomic<unsigned> readers{0};
+    std::array<std::atomic<float>,4> macros{{0.f,0.f,0.f,0.f}};
     std::atomic<float> wet{1};
     std::string code, message="Stopped.";
     unsigned long long revision=0;
@@ -153,6 +154,8 @@ void Runtime::stop() {
     std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message="Stopped.";
 }
 std::string Runtime::status() const {std::lock_guard<std::mutex> lock(impl_->mutex);return impl_->message;}
+void Runtime::setMacro(unsigned index,float value) noexcept { impl_->macros[index].store(value,std::memory_order_relaxed); }
+float Runtime::macro(unsigned index) const noexcept { return impl_->macros[index].load(std::memory_order_relaxed); }
 void Runtime::setMix(float mix) noexcept {
     if (std::isfinite(mix)) impl_->wet.store(std::clamp(mix,0.f,1.f));
 }
@@ -161,7 +164,7 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
     ++impl_->readers;
     auto* graph=impl_->graph.load();
     if (graph) {
-        graph->process(input,output,frames,impl_->wet.load());
+        graph->process(input,output,frames,impl_->wet.load(),{macro(0),macro(1),macro(2),macro(3)});
         impl_->wasProcessing=true;
     }
     else {

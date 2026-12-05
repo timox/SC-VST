@@ -14,6 +14,7 @@ class Processor final : public Steinberg::Vst::AudioEffect {
     std::atomic<float> wet{1.f};
     bool active=false, requested=false;
 #ifndef SCFX_DIRECT
+    Steinberg::uint32 chainMode=0;
     std::string selection="-\n-";
 #endif
     bool routing=false;

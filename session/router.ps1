@@ -66,6 +66,34 @@ function Router-Cables($ports,$selection,$bridge,$prefix) {
         }
     }
 }
+function Chain-Cables($ports,$selection,$bridge,$peer,$prefix) {
+    $ends=@(Router-Cables $ports $selection $bridge $prefix)
+    $inputs=@($ends | Where-Object leg -eq receive)
+    $outputs=@($ends | Where-Object leg -eq send)
+    if (!$peer -and (!$inputs.Count -or !$outputs.Count)) {return $ends}
+    foreach ($side in 0,1) {
+        $ch=$side+1
+        $first=@{source=(Endpoint $bridge output $ch $false);stable=@{sourceEndpointId=(Endpoint $bridge output $ch $true)}}
+        $last=@{destination=(Endpoint $bridge input $ch $false);stable=@{destinationEndpointId=(Endpoint $bridge input $ch $true)}}
+        if ($inputs.Count) {$first=$inputs[$side]}
+        if ($outputs.Count) {$last=$outputs[$side]}
+        $legs=if ($peer) {@('in','out')} else {@('through')}
+        foreach ($leg in $legs) {
+            $src=$first.source; $srcId=$first.stable.sourceEndpointId; $capture=$first.capture
+            $dst=$last.destination; $dstId=$last.stable.destinationEndpointId
+            $bridgeLeg='patch'
+            if ($leg -eq 'in') {
+                $dst=Endpoint $peer input $ch $false; $dstId=Endpoint $peer input $ch $true
+                if (!$inputs.Count) {$bridgeLeg='send'}
+            } elseif ($leg -eq 'out') {
+                $src=Endpoint $peer output $ch $false; $srcId=Endpoint $peer output $ch $true; $capture=$null
+                if (!$outputs.Count) {$bridgeLeg='receive'}
+            }
+            [pscustomobject]@{leg=$bridgeLeg;capture=$capture;source=$src;destination=$dst;stable=@{
+                id="$prefix$leg.$side";sourceEndpointId=$srcId;destinationEndpointId=$dstId;gainDb=0;mute=$false}}
+        }
+    }
+}
 function Switch-RouterRoutes($state,$old,$next) {
     # Plan removal and addition against the same revision, then commit both in one transaction.
     $keep={ $r=$_; !($old | Where-Object {$_.stable.id -eq $r.id -and (Owns $r $_)}) }
@@ -95,6 +123,7 @@ function Switch-RouterRoutes($state,$old,$next) {
     Apply-Change $change
 }
 function Run-Router {
+    $chain=Test-Path "$Session/chain"
     $last=''; $feedback=''; $tick=0; $apps=@()
     while ($true) {
         Check-Session
@@ -121,6 +150,13 @@ function Run-Router {
                 }
             }
             $ports=@(Get-RouterPorts $state $OwnerPid $PID $apps $Instance.ToString('N'))
+            if ($peer) {
+                $current=Get-Client $state $peer.pid scsynth.exe
+                if (!$current -or $current.routingProcessStart -ne $peerBirth -or $current.routingInstance -ne "slot$scSlot") {
+                    throw 'SuperCollider indisponible.'
+                }
+                $ports=@($ports | Where-Object { !$_.live -or !$_.live[0].StartsWith("virtual:TimoxVasio:$($peer.pid):") })
+            }
             Write-Session ports (($ports | ForEach-Object {"$($_.leg)`t$($_.key)`t$($_.label)"}) -join "`n")
             if (Test-Path "$Session/selection") {
                 $request=[IO.File]::ReadAllText("$Session/selection")
@@ -128,7 +164,9 @@ function Run-Router {
                     $parts=$request -split "`n"
                     if ($parts.Count -eq 3) {
                         try {
-                            $next=@(Router-Cables $ports @($parts[1],$parts[2]) $bridge $prefix)
+                            $keys=@($parts[1],$parts[2])
+                            $next=if ($chain) {Chain-Cables $ports $keys $bridge $peer $prefix} else {Router-Cables $ports $keys $bridge $prefix}
+                            $next=@($next | Where-Object {$_})
                             Switch-RouterRoutes $state $script:cables $next
                             $script:cables=$next; $feedback=''; $last=$request
                             $state=Get-State
@@ -142,8 +180,20 @@ function Run-Router {
                 })
                 [int]($confirmed.Count -eq 2 -and $state.engine.sampleRate -eq $Rate)
             }
+            if ($chain) {
+                $missing=@($script:cables | Where-Object {
+                    $c=$_; !($state.routes | Where-Object {$_.id -eq $c.stable.id -and !$_.mute -and (Owns $_ $c)})
+                })
+                $complete=!$missing.Count -and $state.engine.sampleRate -eq $Rate
+                if (!$complete) {$flags=0,0}
+            }
             Write-Session routing ($flags -join ' ')
             if ($feedback) {Write-Session status $feedback}
+            elseif ($chain) {
+                $stage=if ($peer) {'IN -> SuperCollider -> OUT'} else {'IN -> OUT'}
+                $status=if (!$complete) {'route indisponible'} elseif (!$script:cables.Count) {'piste directe'} else {'routes actives dans TimoxVasio'}
+                Write-Session status "$stage | $status"
+            }
             else {Write-Session status ("Routage - reception {0}, envoi {1}" -f @('off','on')[$flags[1]],@('off','on')[$flags[0]])}
         } catch {Write-Session routing '0 0'; Write-Session status $_.Exception.Message}
         for($i=0;$i -lt 5;$i++){Start-Sleep -Milliseconds 150;Check-Session}

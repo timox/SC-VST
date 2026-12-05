@@ -41,6 +41,10 @@ class Editor final : public CPluginView {
     void capture() {
         ctl->preset.name=text(panel,201); ctl->preset.code=text(panel,204); ctl->preset.notes=text(panel,205);
         ctl->preset.automatic=IsDlgButtonChecked(panel,207)==BST_CHECKED;
+#ifdef SCFX_DIRECT
+        for (unsigned i=0;i<ctl->preset.macros.size();++i)
+            ctl->preset.macros[i]=static_cast<float>(ctl->getParamNormalized(i+1));
+#endif
         ctl->preset.wet=static_cast<float>(ctl->getParamNormalized(kWet));
     }
 #ifndef SCFX_DIRECT
@@ -52,7 +56,7 @@ class Editor final : public CPluginView {
         for (int i=0;i<2;++i) {
             keys[i]={"-"};
             SendDlgItemMessageW(panel,213+i,CB_RESETCONTENT,0,0);
-            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Aucun envoi":L"Entrée de la piste"));
+            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Sortie de la piste":L"Entrée de la piste"));
         }
         std::istringstream lines(shownPorts);
         std::string line;
@@ -86,7 +90,7 @@ class Editor final : public CPluginView {
     }
     void action(int id) {
 #ifndef SCFX_DIRECT
-        if (id==212) {ctl->sendMessageID("route-start"); return;}
+        if (id==212) {ctl->sendMessageID("chain-start"); return;}
         if (id==215) {
             for (int i=0;i<2;++i) {
                 auto selected=SendDlgItemMessageW(panel,213+i,CB_GETCURSEL,0,0);
@@ -115,6 +119,12 @@ class Editor final : public CPluginView {
             if (!loadLocal(presetPath(ctl->preset.name),ctl->preset)) {put(211,"Preset introuvable.");return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
             ctl->performEdit(kWet,ctl->preset.wet); ctl->endEdit(kWet);
+#ifdef SCFX_DIRECT
+            for (unsigned i=0;i<ctl->preset.macros.size();++i) {
+                ctl->beginEdit(i+1); ctl->setParamNormalized(i+1,ctl->preset.macros[i]);
+                ctl->performEdit(i+1,ctl->preset.macros[i]); ctl->endEdit(i+1);
+            }
+#endif
             display();
         }
         ctl->command(id==208?"start":id==209?"evaluate":"settings");
@@ -153,9 +163,15 @@ class Editor final : public CPluginView {
                     self->capture(); self->ctl->command("settings");
                 }
             } else if (m==WM_HSCROLL) {
-                auto value=SendDlgItemMessageW(hwnd,206,TBM_GETPOS,0,0)/100.;
-                self->ctl->beginEdit(kWet);self->ctl->setParamNormalized(kWet,value);
-                self->ctl->performEdit(kWet,value);self->ctl->endEdit(kWet);
+                const auto slider=reinterpret_cast<HWND>(l);
+                ParamID parameter=kWet;
+#ifdef SCFX_DIRECT
+                const int id=GetDlgCtrlID(slider);
+                if (id>=216 && id<=219) parameter=id-215;
+#endif
+                auto value=SendMessageW(slider,TBM_GETPOS,0,0)/100.;
+                self->ctl->beginEdit(parameter);self->ctl->setParamNormalized(parameter,value);
+                self->ctl->performEdit(parameter,value);self->ctl->endEdit(parameter);
             } else if (m==WM_TIMER) {
 #ifndef SCFX_DIRECT
                 if (!SendDlgItemMessageW(hwnd,213,CB_GETDROPPEDSTATE,0,0) && !SendDlgItemMessageW(hwnd,214,CB_GETDROPPEDSTATE,0,0)) {
@@ -164,6 +180,10 @@ class Editor final : public CPluginView {
 #endif
                 self->ctl->command("status");
                 self->put(211,self->ctl->status);
+#ifdef SCFX_DIRECT
+                for (unsigned i=0;i<4;++i)
+                    SendDlgItemMessageW(hwnd,216+i,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(i+1)+0.5));
+#endif
                 SendDlgItemMessageW(hwnd,206,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(kWet)+0.5));
             }
         } catch (const std::exception&) {self->put(211,"Erreur de lecture ou d’écriture du preset.");}
@@ -195,6 +215,12 @@ public:
 tresult PLUGIN_API Controller::initialize(FUnknown* host) {
     auto result=EditController::initialize(host);
     if (result==kResultOk) parameters.addParameter(STR16("Dry/Wet"),nullptr,0,1.,ParameterInfo::kCanAutomate,kWet);
+#ifdef SCFX_DIRECT
+    if (result==kResultOk) {
+        const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
+        for (unsigned i=0;i<4;++i) parameters.addParameter(names[i],nullptr,0,0.,ParameterInfo::kCanAutomate,i+1);
+    }
+#endif
     return result;
 }
 tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
@@ -205,6 +231,9 @@ tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
     readRouting(stream,routing,value);
     const auto split=value.find('\n');
     routeKeys[0]=value.substr(0,split); routeKeys[1]=value.substr(split+1);
+#endif
+#ifdef SCFX_DIRECT
+    for (unsigned i=0;i<preset.macros.size();++i) setParamNormalized(i+1,preset.macros[i]);
 #endif
     return setParamNormalized(kWet,preset.wet);
 }
