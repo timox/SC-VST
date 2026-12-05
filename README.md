@@ -23,9 +23,19 @@ Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur *
 
 ![Éditeur de Timox SC FX Direct avec la formule du délai stéréo, le réglage Dry/Wet et les boutons de démarrage et d’évaluation.](docs/images/direct.png)
 
+### Emplacement des presets sous Windows
+
+Les deux VST3 partagent le même dossier pour les exemples et les presets enregistrés avec **Sauver**. Collez ce chemin dans la barre d’adresse de l’Explorateur Windows, puis appuyez sur **Entrée**.
+
+```text
+%LOCALAPPDATA%\TimoxVasio\SC FX\Presets
+```
+
+Chaque preset correspond à un fichier `fx-<nom>.scfx`. Pour sauvegarder ou transférer votre bibliothèque, copiez ces fichiers.
+
 ### Charger les 52 exemples
 
-Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les presets manquants dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets` et préserve vos versions modifiées. Les deux éditions partagent cette bibliothèque.
+Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les exemples manquants dans le dossier des presets et préserve vos versions modifiées.
 
 Rouvrez l’éditeur, choisissez un nom dans **Preset**, puis cliquez sur **Charger**. Cliquez sur **Start SC** pour démarrer ou sur **Évaluer le code** si le moteur SC tourne déjà. Essayez **Echo - Dub** sur une caisse claire ou **Filtre - Enveloppe** sur une basse. Chaque exemple contient une formule éditable et une note d’écoute. [Parcourir les 52 formules](examples.tsv)
 
