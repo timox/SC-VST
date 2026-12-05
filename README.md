@@ -1,21 +1,57 @@
 # SC-VST
 
-Deux effets stéréo VST3 pour Renoise et les hôtes Windows x64.
+Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** pour écrire un effet SuperCollider sur une piste, ou **TimoxVasio SC FX** pour recevoir le son d’une autre application et envoyer celui de la piste vers une autre destination.
 
-- **Timox SC FX Direct** compile une fonction SuperCollider et traite les blocs audio de la piste dans le plug-in. Il utilise SuperCollider 3.14.1 x64 installé dans Program Files et annonce 64 échantillons de latence.
-- **TimoxVasio SC FX** donne accès aux entrées et sorties du moteur TimoxVasio depuis son éditeur. Il propose également un aller-retour vers une instance externe de SuperCollider.
+| Édition | Prérequis | Téléchargement |
+|---|---|---|
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Télécharger Direct (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
+| **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Start SC**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
-## Routage depuis le VST
+## Installation dans Renoise
 
-Démarrez le moteur TimoxVasio à la fréquence du projet, insérez **TimoxVasio SC FX** sur une piste et cliquez sur **Routage inter-apps**. Les deux listes se remplissent avec les paires stéréo disponibles. Le mode routage fonctionne indépendamment de SuperCollider.
+1. Décompressez l’archive de l’édition souhaitée. Les deux éditions peuvent coexister.
+2. Copiez le **dossier `.vst3` entier** dans `C:\Program Files\Common Files\VST3`. Conservez le sous-dossier `Contents`, qui contient le binaire et les scripts.
+3. Relancez l’analyse des plug-ins dans les préférences de Renoise. Cherchez **Timox** dans la liste des effets, insérez le VST3 sur une piste stéréo et ouvrez son éditeur.
 
-**Recevoir sur la piste** remplace le signal local par celui de la source sélectionnée. **Envoyer la piste vers** envoie le signal qui entre dans l’insert. Les deux opérations peuvent fonctionner simultanément. Pour un départ seul, gardez **Entrée de la piste** comme source. Pour un retour seul, gardez **Aucun envoi** comme destination. Cliquez sur **Appliquer le routage**. La ligne d’état confirme chaque direction lorsque les deux canaux sont actifs.
+## Premier effet avec Direct
 
-Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent apparaître comme sources de capture via l’inventaire du moteur ou la liste des applications à fenêtre ouverte. La capture utilise le mixage partagé de Windows. Les entrées et sorties physiques du pilote actif et les ponts WASAPI déjà ouverts figurent aussi dans les listes. Une entrée déjà occupée signale un conflit. **Stop** retire les routes de l’insert. La ligne d’état compte aussi les trames de retour manquantes, les trames non envoyées et les anciennes trames écartées lors du rattrapage des horloges. Ces compteurs couvrent les échanges actifs de cet insert. Le morceau mémorise le mode et les sélections. Une capture Windows liée à un processus doit être resélectionnée après redémarrage de cette application.
+Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur **Start SC** pour entendre le preset **Stereo delay**. Pour essayer votre propre formule, remplacez le contenu du champ **Fonction SuperCollider** par l’exemple ci-dessous, puis cliquez sur **Évaluer le code**. Le filtre atténue les aigus au-dessus de 1,8 kHz. **Dry/Wet** règle le mélange avec le son d’origine et accepte l’automation de l’hôte.
 
-## Exemples SuperCollider
+```supercollider
+{ |input| LPF.ar(input, 1800) }
+```
 
-Lancez `python install-examples.py` pour ajouter 52 presets à la bibliothèque locale des deux éditions. Rouvrez l’éditeur, choisissez un preset et cliquez sur **Charger**, puis **Start SC** ou **Évaluer le code**. Le paramètre **Dry/Wet** accepte l’automation de l’hôte.
+![Éditeur de Timox SC FX Direct avec la formule du délai stéréo, le réglage Dry/Wet et les boutons de démarrage et d’évaluation.](docs/images/direct.png)
+
+### Charger les 52 exemples
+
+Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les presets manquants dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets` et préserve vos versions modifiées. Les deux éditions partagent cette bibliothèque.
+
+Rouvrez l’éditeur, choisissez un nom dans **Preset**, puis cliquez sur **Charger**. Cliquez sur **Start SC** pour démarrer ou sur **Évaluer le code** si le moteur SC tourne déjà. Essayez **Echo - Dub** sur une caisse claire ou **Filtre - Enveloppe** sur une basse. Chaque exemple contient une formule éditable et une note d’écoute. [Parcourir les 52 formules](examples.tsv)
+
+## Routage depuis TimoxVasio SC FX
+
+Ouvrez **TimoxVasio SC FX** et cliquez sur **Routage inter-apps**. Choisissez les paires stéréo dans les deux listes, puis cliquez sur **Appliquer le routage**. La ligne d’état confirme la réception et l’envoi indépendamment.
+
+| Pour… | Recevoir sur la piste | Envoyer la piste vers |
+|---|---|---|
+| Écouter une application dans Renoise | Sortie de l’application | **Aucun envoi** |
+| Envoyer la piste vers un autre logiciel | **Entrée de la piste** | Entrée de l’autre logiciel |
+| Utiliser un effet externe en aller-retour | Sortie de l’effet externe | Entrée de l’effet externe |
+
+En aller-retour, l’insert envoie le signal qui arrive sur la piste et le remplace en sortie par le signal reçu. **Stop** retire les routes de l’insert. La capture montre les sélecteurs au repos, avant la connexion.
+
+![Éditeur de TimoxVasio SC FX avec le bouton Routage inter-apps et les sélecteurs Recevoir sur la piste et Envoyer la piste vers.](docs/images/external.png)
+
+Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
+
+### Latence et limites observées
+
+À 48 kHz, **Direct** annonce 64 échantillons de latence. La mesure par impulsion a retrouvé ces 64 échantillons (1,33 ms) avec des blocs hôte de 256 et 512 échantillons.
+
+Avec le moteur TimoxVasio 1.3.2 et des blocs de 512 échantillons, les retours effectivement traités par **scsynth externe** ont pris 1 536 échantillons (32 ms). Pendant les essais, le relais a perdu par intermittence son identifiant de routage. Les câbles peuvent alors disparaître du graphe actif et l’effet passer en bypass. Cette mesure porte sur l’aller-retour SuperCollider externe. La latence du routage simple entre deux applications reste à mesurer.
+
+Si le moteur TimoxVasio redémarre pendant que Renoise est ouvert et que Renoise signale le pilote inaccessible, réinitialisez le pilote ASIO dans les préférences audio de Renoise.
 
 ## Compiler sous Windows x64
 
