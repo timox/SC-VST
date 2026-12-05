@@ -1,0 +1,71 @@
+# Guide utilisateur de Timox SC FX Direct
+
+Direct applique une formule SuperCollider au son d’une piste stéréo. Les arguments de la formule deviennent les curseurs que vous pouvez manipuler ou automatiser dans votre logiciel audio.
+
+## Installer et entendre le premier effet
+
+1. Installez SuperCollider **3.14.1 x64** dans `C:\Program Files\SuperCollider-3.14.1`.
+2. Décompressez le ZIP Direct. Copiez le dossier entier **Timox SC FX Direct.vst3** dans `C:\Program Files\Common Files\VST3`. Si Windows refuse de remplacer la version précédente, fermez l’hôte qui l’utilise.
+3. Copiez le contenu du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Vous pouvez coller ce chemin dans l’Explorateur et créer le dossier s’il manque.
+4. Dans Renoise ou votre hôte VST3, actualisez la liste des plug-ins, insérez **Timox SC FX Direct** sur une piste stéréo et lancez la lecture d’une boucle de batterie.
+5. Ouvrez l’éditeur, choisissez **Direct - Division douce**, cliquez sur **Charger**, puis sur **Start SC**. Placez **Dry/Wet** à 100 %. En déplaçant **diviseur** de gauche à droite, vous entendez le niveau baisser. À droite, l’amplitude vaut le quart de l’original.
+
+![Exemple de division avec le curseur diviseur borné entre 1 et 4.](images/direct.png)
+
+## Écrire plusieurs lignes et nommer les curseurs
+
+Collez cette fonction dans **Fonction SuperCollider**. Appuyez sur **Entrée** pour ajouter une ligne. Lorsque le moteur tourne, cliquez sur **Évaluer le code** pour entendre la nouvelle formule.
+
+```supercollider
+// @range diviseur 1 4
+{ |input, diviseur|
+    // Le dénominateur vaut au minimum 1, même tout à gauche.
+    var sortie = input / diviseur;
+    sortie
+}
+```
+
+- **`input`** reçoit les deux canaux de la piste. **`diviseur`** est le nom que vous avez donné au premier curseur. Avec `|input, frequence, gain|`, vous obtenez deux curseurs, **frequence** et **gain**. Direct affiche jusqu’à quatre arguments après l’entrée.
+- **`var sortie`** est une variable locale. Déclarez les variables locales au début de la fonction. Terminez les instructions intermédiaires par un point-virgule. La dernière expression, ici `sortie`, fournit le signal de sortie.
+- Une ligne commençant par **`//`** permet d’annoter le code. Direct reconnaît spécialement **`// @range nom minimum maximum`** sur sa propre ligne. Utilisez exactement le nom de l’argument, deux nombres finis, un minimum strictement inférieur au maximum et un point pour les décimales. Sans déclaration de bornes, le curseur parcourt 0 à 1.
+
+## Trois façons d’obtenir un délai de 4 à 10 ms
+
+SuperCollider exprime les durées de délai en secondes. **4 ms = 0.004 s** et **10 ms = 0.010 s**. Les trois presets suivants permettent de comparer le comportement du curseur sur la même boucle.
+
+| Preset après « Direct - 4-10 ms - » | Ligne à observer | Ce que vous obtenez |
+|---|---|---|
+| **Curseur en secondes** | `// @range duree 0.004 0.010` | L’argument `duree` reçoit directement la durée. À gauche, au milieu et à droite, il vaut 4, 7 et 10 ms. |
+| **Curseur normalise** | `commande.linlin(0, 1, 0.004, 0.010)` | Le curseur parcourt 0 à 1. La formule convertit toute sa course en 4 à 10 ms. |
+| **Clip du retard** | `demande.clip(0.004, 0.010)` | La formule demande 0 à 14 ms. Les valeurs sous 4 ms restent à 4 ms et celles au-dessus de 10 ms restent à 10 ms. |
+
+Voici la formule du troisième exercice. Sur une boucle riche en aigus, écoutez le timbre pendant que vous déplacez lentement **commande**. Les deux plateaux aux extrémités sont audibles parce que le délai y reste fixe.
+
+```supercollider
+{ |input, commande|
+    var demande = commande * 0.014;           // De 0 à 14 ms
+    var secondes = demande.clip(0.004, 0.010); // 2 → 4 ms, 7 → 7 ms, 12 → 10 ms
+    var retard = DelayC.ar(input, 0.010, secondes);
+    (input + retard) * 0.5                    // Mélange du son original et du retard
+}
+```
+
+Pour borner une durée **après modulation**, chargez **Direct - 4-10 ms - Clip de modulation**. La formule additionne un oscillateur à une durée de 7 ms puis applique `clip` au résultat. C’est la valeur finale envoyée au délai qui reste entre 4 et 10 ms.
+
+## Automatiser puis sauvegarder
+
+Dans la liste d’automation de l’hôte, choisissez le paramètre qui porte le nom de votre argument, par exemple **diviseur**. Tracez une montée et relisez la piste. L’automation suit la position de l’argument dans la déclaration. Renommer le premier argument conserve son affectation. Permuter deux arguments change le réglage que leur automation pilote.
+
+Pour conserver une variante, saisissez un nouveau nom dans **Preset**, écrivez une courte note d’écoute dans **Notes**, puis cliquez sur **Sauver**. Vous retrouverez le fichier `fx-<nom>.scfx` dans le dossier des presets. Pour le partager, copiez ce fichier. Pour revenir au son de la piste, cliquez sur **Stop**.
+
+## Quel exemple ouvrir ensuite ?
+
+| Pour essayer… | Choisissez dans la liste des presets |
+|---|---|
+| Deux curseurs avec des unités différentes | **Direct - Filtre et niveau**, pour la fréquence en hertz et le gain |
+| Une division après multiplication du curseur | **Direct - Clip apres calcul**, pour borner le dénominateur |
+| Un contrôle exprimé en décibels et un ratio | **Direct - Compression par ratio** |
+| La conversion de millisecondes en secondes | **Direct - Echo court** |
+| Un effet stéréo avec une variable locale par composante | **Direct - Largeur mid side** |
+
+Si les exemples manquent dans la liste après leur copie, fermez et rouvrez l’éditeur. Si vous voyez encore quatre curseurs intitulés « Macro » après avoir chargé et démarré **Division douce**, vérifiez que l’hôte a rechargé le VST3 de cette publication.

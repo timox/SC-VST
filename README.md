@@ -13,55 +13,18 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 2. Copiez le **dossier `.vst3` entier** dans `C:\Program Files\Common Files\VST3`. Conservez le sous-dossier `Contents`, qui contient le binaire et les scripts.
 3. Relancez l’analyse des plug-ins dans les préférences de Renoise. Cherchez **Timox** dans la liste des effets, insérez le VST3 sur une piste stéréo et ouvrez son éditeur.
 
-## Premier effet avec Direct
+## Essayer Direct en une minute
 
-Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur **Start SC** pour entendre le preset **Stereo delay**. Pour essayer votre propre formule, remplacez le contenu du champ **Fonction SuperCollider** par l’exemple ci-dessous, puis cliquez sur **Évaluer le code**. Le filtre atténue les aigus au-dessus de 1,8 kHz. **Dry/Wet** règle le mélange avec le son d’origine et accepte l’automation de l’hôte.
+1. Dans le ZIP Direct, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
+2. Faites jouer une boucle sur une piste stéréo et ouvrez **Timox SC FX Direct**. Si vous venez d’ajouter des presets, rouvrez la fenêtre de l’effet pour actualiser la liste.
+3. Dans **Preset**, choisissez **Direct - 4-10 ms - Clip du retard**, cliquez sur **Charger**, puis sur **Start SC**. Réglez **Dry/Wet** à 100 % et déplacez **commande**. Le timbre change au milieu de la course et se stabilise aux extrémités.
+4. Modifiez la formule sur plusieurs lignes dans **Fonction SuperCollider**, puis cliquez sur **Évaluer le code** pour écouter la modification.
 
-```supercollider
-{ |input| LPF.ar(input, 1800) }
-```
+Le ZIP contient 89 presets, dont 37 exemples Direct commentés. Le guide explique comment nommer et automatiser les curseurs, borner une durée ou un diviseur et enregistrer ses propres presets. [Lire le guide utilisateur de Direct](docs/guide-direct.md)
 
-Dans Direct, chaque argument après `input` crée un curseur à son nom, dans la limite de quatre. Un commentaire `// @range nom minimum maximum` sur sa propre ligne définit les bornes, incluses, dans les unités de la formule. Sans cette ligne, la plage est de 0 à 1. Utilisez un point pour les décimales. L’automation de l’hôte parcourt la même plage.
+![Éditeur Direct avec une formule de division, le curseur diviseur et ses bornes.](docs/images/direct.png)
 
-```supercollider
-// @range diviseur 1 4
-{ |input, diviseur|
-    // À 1, le signal est inchangé. À 4, son amplitude est divisée par quatre.
-    var sortie = input / diviseur;
-    sortie
-}
-```
-
-Dans **Fonction SuperCollider**, utilisez **Entrée** pour ajouter des lignes. Placez les déclarations `var` au début de la fonction, terminez les instructions intermédiaires par `;` et laissez le signal de sortie en dernière expression. Cliquez sur **Évaluer le code** quand le moteur tourne, ou **Start SC** au premier lancement.
-
-Les 37 presets Direct commentés illustrent les bornes et le code multiligne. Installez-les avec la banque ci-dessous, puis ouvrez-les avec **Charger**.
-
-- [Direct - Clip apres calcul](examples/direct/Direct%20-%20Clip%20apres%20calcul.scd) applique `(commande * 3).clip(1, 4)` au dénominateur après multiplication.
-- [Direct - Division douce](examples/direct/Direct%20-%20Division%20douce.scd) borne le dénominateur de 1 à 4.
-- [Direct - Filtre et niveau](examples/direct/Direct%20-%20Filtre%20et%20niveau.scd) sépare la fréquence en hertz et le gain.
-- [Direct - Echo court](examples/direct/Direct%20-%20Echo%20court.scd) convertit une durée en millisecondes et mélange le signal retardé.
-
-Pour essayer une durée entre **4 et 10 ms**, chargez un preset **Direct - 4-10 ms**. **Curseur normalise** répartit les 6 ms sur toute la course du curseur. **Curseur en secondes** déclare les bornes avec `@range`. **Clip du retard** illustre les plateaux de `demande.clip(0.004, 0.010)`. **Clip de modulation** applique les mêmes bornes après l’ajout d’un oscillateur. Les deux exemples avec `clip` fonctionnent aussi dans Direct sans `@range`.
-
-La [banque Direct](examples/direct) comprend aussi les filtres à quatre pôles et Moog, les égaliseurs, le compresseur anticipé et le limiteur inspirés du graphe de SCMixer, ainsi que des modulations, délais, traitements stéréo et effets de quantification.
-
-![Éditeur de Timox SC FX Direct avec l’exemple de division bornée et le curseur diviseur.](docs/images/direct.png)
-
-### Emplacement des presets sous Windows
-
-Le ZIP Direct contient aussi un dossier **Presets** prêt à copier ici. Les deux VST3 partagent le même dossier pour les exemples et les presets enregistrés avec **Sauver**. Collez ce chemin dans la barre d’adresse de l’Explorateur Windows, puis appuyez sur **Entrée**.
-
-```text
-%LOCALAPPDATA%\TimoxVasio\SC FX\Presets
-```
-
-Chaque preset correspond à un fichier `fx-<nom>.scfx`. Pour sauvegarder ou transférer votre bibliothèque, copiez ces fichiers.
-
-### Charger les 89 exemples
-
-Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les exemples manquants dans le dossier des presets et préserve vos versions modifiées.
-
-Rouvrez l’éditeur, choisissez un nom dans **Preset**, puis cliquez sur **Charger**. Cliquez sur **Start SC** pour démarrer ou sur **Évaluer le code** si le moteur SC tourne déjà. Essayez **Echo - Dub** sur une caisse claire ou **Filtre - Enveloppe** sur une basse. Chaque exemple contient une formule éditable et une note d’écoute. [Parcourir les 52 formules](examples.tsv)
+Pour installer les exemples depuis les sources, exécutez `python install-examples.py` à la racine du dépôt. Le script ajoute les fichiers manquants. [Parcourir les exemples Direct](examples/direct)
 
 ## Routage depuis TimoxVasio SC FX
 
