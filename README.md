@@ -4,12 +4,12 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.2/Timox-SC-FX-Direct-1.1.2-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.3/Timox-SC-FX-Direct-1.1.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
 | **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Avec SuperCollider**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
 
-**Pour Direct**, fermez l’hôte si le VST3 y est chargé, lancez l’installateur et acceptez l’autorisation Windows. Il place le plug-in dans le dossier VST3 commun et ajoute les 89 presets à votre bibliothèque. Les presets existants sont conservés. SuperCollider 3.14.1 x64 reste un prérequis séparé. À la prochaine ouverture de Renoise ou Live, actualisez la liste des effets.
+**Pour Direct**, fermez l’hôte si le VST3 y est chargé, lancez l’installateur et acceptez l’autorisation Windows. Il place le plug-in dans le dossier VST3 commun et ajoute les presets à votre bibliothèque. Les presets existants sont conservés. Si SuperCollider 3.14.1 x64 manque, l’assistant propose de télécharger et de lancer son installeur officiel après vérification du SHA-256. À la prochaine ouverture de Renoise ou Live, actualisez la liste des effets.
 
 **Pour une installation manuelle avec le ZIP**, suivez ces étapes.
 

@@ -1,6 +1,6 @@
 ﻿; Build from the payload of the published Direct ZIP.
 #define Product "Timox SC FX Direct"
-#define Version "1.1.2"
+#define Version "1.1.3"
 #define Bundle Product + ".vst3"
 #ifndef Payload
   #error Pass /DPayload=<extracted Direct ZIP directory>
@@ -38,7 +38,7 @@ RestartApplications=no
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-OutputBaseFilename=Timox-SC-FX-Direct-1.1.2-Setup-x64
+OutputBaseFilename=Timox-SC-FX-Direct-{#Version}-Setup-x64
 UninstallDisplayName={#Product}
 SetupLogging=yes
 
@@ -53,6 +53,67 @@ Source: "{#Payload}\docs\images\*.png"; DestDir: "{app}\docs\images"; Flags: ign
 Source: "install-presets.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]
+const
+  ScInstaller = 'SuperCollider-3.14.1_Release-x64-VS-426edf6.exe';
+  ScURL = 'https://github.com/supercollider/supercollider/releases/download/Version-3.14.1/';
+  ScSHA256 = 'ebb27352978539ad5d0e8bb6707cee10c3c59abcd9acb0c2b2d6221081396f30';
+var
+  DependencyPage: TInputOptionWizardPage;
+  DownloadPage: TDownloadWizardPage;
+
+function HasSuperCollider: Boolean;
+var
+  Root: string;
+begin
+  Root := ExpandConstant('{commonpf64}\SuperCollider-3.14.1');
+  Result := FileExists(Root + '\sclang.exe') and DirExists(Root + '\plugins');
+end;
+
+procedure InitializeWizard;
+begin
+  DependencyPage := CreateInputOptionPage(wpWelcome, 'SuperCollider est requis',
+    'Direct utilise SuperCollider 3.14.1 x64 pour compiler vos effets.',
+    'Installation absente ou incomplète. Gardez le dossier Program Files proposé par SuperCollider.',
+    True, False);
+  DependencyPage.Add('Télécharger et lancer l’installeur officiel de SuperCollider');
+  DependencyPage.Add('Installer Direct seul et ajouter SuperCollider plus tard');
+  DependencyPage.SelectedValueIndex := 0;
+  DownloadPage := CreateDownloadPage('Téléchargement de SuperCollider', 'Vérification du fichier officiel avant son lancement.', nil);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = DependencyPage.ID) and HasSuperCollider;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Status: Integer;
+begin
+  Result := True;
+  if (CurPageID <> DependencyPage.ID) or WizardSilent or HasSuperCollider or
+     (DependencyPage.SelectedValueIndex <> 0) then Exit;
+  Result := False;
+  DownloadPage.Clear;
+  DownloadPage.Add(ScURL + ScInstaller, ScInstaller, ScSHA256);
+  DownloadPage.Show;
+  try
+    try
+      DownloadPage.Download;
+    except
+      if not DownloadPage.AbortedByUser then MsgBox(GetExceptionMessage, mbError, MB_OK);
+      Exit;
+    end;
+  finally
+    DownloadPage.Hide;
+  end;
+  if not Exec(ExpandConstant('{tmp}\') + ScInstaller, '', '', SW_SHOW, ewWaitUntilTerminated, Status) then
+    MsgBox('Lancement impossible : ' + SysErrorMessage(Status), mbError, MB_OK)
+  else if not HasSuperCollider then
+    MsgBox('SuperCollider reste introuvable. Réessayez ou choisissez d’installer Direct seul.', mbInformation, MB_OK)
+  else Result := True;
+end;
+
 function CreateFileW(Name: string; Access, Share: Cardinal; Security: Integer;
   Disposition, Attributes: Cardinal; Template: Integer): Integer;
   external 'CreateFileW@kernel32.dll stdcall';
@@ -94,7 +155,7 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpFinished then begin
     WizardForm.FinishedLabel.Caption := 'Ouvrez votre logiciel audio et actualisez la liste des effets VST3. Recherchez « Timox SC FX Direct ».';
-    if not FileExists(ExpandConstant('{commonpf64}\SuperCollider-3.14.1\sclang.exe')) then
+    if not HasSuperCollider then
       WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 +
         'Pour utiliser Direct, installez aussi SuperCollider 3.14.1 x64 dans le dossier Program Files.';
   end;
