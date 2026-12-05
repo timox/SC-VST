@@ -4,6 +4,8 @@ Direct applique une formule SuperCollider au son d’une piste stéréo. Les arg
 
 ## Installer et entendre le premier effet
 
+Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/releases/download/direct-v1.1.0/Timox-SC-FX-Direct-1.1.0-Setup-x64.exe), le VST3 et les presets sont copiés automatiquement. Installez SuperCollider comme indiqué à l’étape 1, lancez l’installateur Direct, puis passez à l’étape 4. La désinstallation depuis les applications Windows conserve votre bibliothèque de presets.
+
 1. Installez SuperCollider **3.14.1 x64** dans `C:\Program Files\SuperCollider-3.14.1`.
 2. Décompressez le ZIP Direct. Copiez le dossier entier **Timox SC FX Direct.vst3** dans `C:\Program Files\Common Files\VST3`. Si Windows refuse de remplacer la version précédente, fermez l’hôte qui l’utilise.
 3. Copiez le contenu du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Vous pouvez coller ce chemin dans l’Explorateur et créer le dossier s’il manque.

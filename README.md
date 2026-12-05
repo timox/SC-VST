@@ -4,10 +4,14 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Télécharger Direct (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.0/Timox-SC-FX-Direct-1.1.0-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
 | **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Avec SuperCollider**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
+
+**Pour Direct**, fermez l’hôte si le VST3 y est chargé, lancez l’installateur et acceptez l’autorisation Windows. Il place le plug-in dans le dossier VST3 commun et ajoute les 89 presets à votre bibliothèque. Les presets existants sont conservés. SuperCollider 3.14.1 x64 reste un prérequis séparé. À la prochaine ouverture de Renoise ou Live, actualisez la liste des effets.
+
+**Pour une installation manuelle avec le ZIP**, suivez ces étapes.
 
 1. Décompressez l’archive de l’édition souhaitée. Les deux éditions peuvent coexister.
 2. Copiez le **dossier `.vst3` entier** dans `C:\Program Files\Common Files\VST3`. Conservez le sous-dossier `Contents`, qui contient le binaire et les scripts.
@@ -15,7 +19,7 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 ## Essayer Direct en une minute
 
-1. Dans le ZIP Direct, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
+1. Si vous avez utilisé le ZIP manuel, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
 2. Faites jouer une boucle sur une piste stéréo et ouvrez **Timox SC FX Direct**. Si vous venez d’ajouter des presets, rouvrez la fenêtre de l’effet pour actualiser la liste.
 3. Dans **Preset**, choisissez **Direct - 4-10 ms - Clip du retard**, cliquez sur **Charger**, puis sur **Start SC**. Réglez **Dry/Wet** à 100 % et déplacez **commande**. Le timbre change au milieu de la course et se stabilise aux extrémités.
 4. Modifiez la formule sur plusieurs lignes dans **Fonction SuperCollider**, puis cliquez sur **Évaluer le code** pour écouter la modification.
