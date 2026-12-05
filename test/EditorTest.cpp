@@ -198,6 +198,12 @@ int wmain(int argc,wchar_t** argv) {
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT
+    SetDlgItemTextW(dlg,204,L"// commentaire\r\n@range gain 0 1\r\n{ |input, gain| input * gain }");
+    // WM_SETTEXT on a multiline edit does not send the user-edit EN_CHANGE notification.
+    SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(204,EN_CHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,204)));
+    wchar_t hint[180]{};
+    GetDlgItemTextW(dlg,244,hint,180);
+    if (!wcsstr(hint,L"Ligne 2") || !wcsstr(hint,L"// @range")) return 18;
     SetDlgItemTextW(dlg,204,L"// @range cutoff 100 12000\r\n{ |input, volume, cutoff=800|\r\n input * volume\r\n}");
     SendDlgItemMessageW(dlg,209,BM_CLICK,0,0);
     ParameterInfo info{};

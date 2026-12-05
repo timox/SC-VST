@@ -42,6 +42,25 @@ class Editor final : public CPluginView {
     int tab=233;
     std::string displayedStatus;
     std::array<std::string,4> units{};
+    void checkAnnotations() {
+        const auto& code=ctl->preset.code;
+        try {
+            macroRanges(code,argumentLabels(code));
+            put(244,"Ctrl+Entrée : évaluer la fonction   ·   Voir Syntaxe du VST");
+        } catch (const std::invalid_argument& error) {
+            put(244,error.what());
+        }
+    }
+    static LRESULT CALLBACK codeKeys(HWND hwnd,UINT msg,WPARAM key,LPARAM data,UINT_PTR,DWORD_PTR) {
+        if (msg==WM_CHAR && (GetKeyState(VK_CONTROL)&0x8000)) {
+            if (key==1) { SendMessageW(hwnd,EM_SETSEL,0,-1); return 0; }
+            if (key==10 || key==13) {
+                SendDlgItemMessageW(GetParent(hwnd),209,BM_CLICK,0,0);
+                return 0;
+            }
+        }
+        return DefSubclassProc(hwnd,msg,key,data);
+    }
     void refreshModel() {
         ctl->updateMacroNames();
         units={};
@@ -51,6 +70,7 @@ class Editor final : public CPluginView {
     HBRUSH bg=CreateSolidBrush(graphics::background), edit=CreateSolidBrush(graphics::surface);
     HFONT heading=nullptr,mono=nullptr;
     void style() {
+        SetWindowSubclass(GetDlgItem(panel,204),codeKeys,1,0);
         HWND list=GetDlgItem(panel,239);
         ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
         ListView_SetBkColor(list,graphics::surface);ListView_SetTextBkColor(list,graphics::surface);ListView_SetTextColor(list,graphics::ink);
@@ -168,10 +188,10 @@ class Editor final : public CPluginView {
     void page(int next) {
         tab=next;
         const bool inspector=next==234;
-        RECT area{10,inspector?73:54,287,167}; MapDialogRect(panel,&area);
+        RECT area{10,inspector?73:54,287,next==230?264:167}; MapDialogRect(panel,&area);
         MoveWindow(GetDlgItem(panel,232),area.left,area.top,area.right-area.left,area.bottom-area.top,TRUE);
         for (auto id:{237,238}) ShowWindow(GetDlgItem(panel,id),inspector?SW_SHOWNA:SW_HIDE);
-        for (auto id:{211,242,205,243}) ShowWindow(GetDlgItem(panel,id),inspector?SW_HIDE:SW_SHOWNA);
+        for (auto id:{211,242,205,243,244}) ShowWindow(GetDlgItem(panel,id),next==233?SW_SHOWNA:SW_HIDE);
         for (auto id:{239,240,241}) ShowWindow(GetDlgItem(panel,id),SW_HIDE);
         if (inspector) {
             rows.clear();helpClasses.clear();
@@ -186,7 +206,13 @@ class Editor final : public CPluginView {
             }
             SendMessageW(combo,CB_SETCURSEL,0,0); readHelpPage();
         }
+        if (next==233) checkAnnotations();
         if (next==230) put(232,
+            "SYNTAXE DU VST — DÉLAI STÉRÉO\r\n"
+            "// @range gauche 0.004 0.010\r\n// @range droite 0.004 0.010\r\n"
+            "{ |input, gauche, droite|\r\n    var temps = [gauche, droite];\r\n    DelayL.ar(input, 0.010, temps)\r\n}\r\n\r\n"
+            "input reçoit le son de la piste. Après input, chaque nom entre les barres | devient un curseur. Écrivez // @range nom minimum maximum sur sa propre ligne. Utilisez le point décimal. Les crochets [gauche, droite] forment la paire stéréo.\r\n\r\n"
+            "Déclarez les variables locales avec var au début de la fonction. Séparez les instructions par un point-virgule. La dernière expression fournit la sortie. Entrée ajoute une ligne. Ctrl+Entrée évalue le code. Cliquez sur Fonction pour reprendre la saisie.\r\n\r\n"
             "PREMIER EFFET\r\nChargez un preset puis cliquez sur Start SC. Modifiez la fonction sur plusieurs lignes, puis cliquez sur Évaluer le code. Dry/Wet dose le signal traité.\r\n\r\n"
             "EXPOSER UNE VARIABLE\r\nLPF.ar(input, 1800) contient une fréquence fixe. Remplacez la formule par :\r\n\r\n"
             "// @range coupure 100 12000\r\n{ |input, coupure| LPF.ar(input, coupure) }\r\n\r\n"
@@ -417,7 +443,11 @@ class Editor final : public CPluginView {
                 if ((id==202||id==203||id==207||id==208||id==209||id==210||id==212||id==215) && HIWORD(w)==BN_CLICKED)
                     self->action(id);
                 else if (((id==204||id==205) && HIWORD(w)==EN_CHANGE) || (id==201 && HIWORD(w)==CBN_EDITCHANGE)) {
-                    self->capture(); self->ctl->command("settings");
+                    self->capture();
+#ifdef SCFX_DIRECT
+                    if (id==204) self->checkAnnotations();
+#endif
+                    self->ctl->command("settings");
                 }
             } else if (m==WM_HSCROLL) {
                 const auto slider=reinterpret_cast<HWND>(l);

@@ -84,11 +84,11 @@ inline MacroRanges macroRanges(const std::string& code,const std::array<std::str
         float low=0,high=0;
         if (!(fields>>name>>low>>high) || fields>>extra || !std::isfinite(low) ||
             !std::isfinite(high) || low>=high)
-            throw std::invalid_argument("Bornes invalides. Exemple : // @range diviseur 1 4");
+            throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Bornes invalides. Exemple : // @range diviseur 1 4");
         const auto found=std::find(names.begin(),names.end(),name);
-        if (found==names.end()) throw std::invalid_argument("Variable non declaree : "+name);
+        if (found==names.end()) throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Variable non declaree : "+name);
         const auto i=found-names.begin();
-        if (specified[i]) throw std::invalid_argument("Bornes en double : "+name);
+        if (specified[i]) throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Bornes en double : "+name);
         specified[i]=true;
         ranges[i]={low,high};
     }

@@ -4,7 +4,7 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.3/Timox-SC-FX-Direct-1.1.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.4/Timox-SC-FX-Direct-1.1.4-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
 | **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. SuperCollider est requis uniquement pour **Avec SuperCollider**. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
@@ -28,7 +28,9 @@ Le ZIP contient 89 presets, dont 37 exemples Direct commentés. Le guide expliqu
 
 L’éditeur sombre affiche la toile des réglages, la charge CPU du FX et son nombre d’UGens. **Fiche DSP** identifie les arguments du code et **Aide** ouvre le mémo intégré.
 
-![Éditeur Direct avec une toile et les trois réglages de l’égaliseur.](docs/images/direct.png)
+![SC FX Direct dans Renoise avec le preset Hauteur - Detune v2, les réglages gauche et droite et leur profil.](docs/images/direct-renoise-detune.png)
+
+**Saisie dans Renoise.** Avant de taper du code, cochez **Enable Keyboard** en bas à gauche de la fenêtre du plug-in (la case est décochée sur la capture), puis cliquez dans le champ **Fonction**. Renoise dirige alors les frappes vers l’éditeur. Décochez cette option pour reprendre le jeu au clavier sur la piste. [Manuel Renoise](https://tutorials.renoise.com/wiki/Plugin#Typing_Text_Into_A_Plugin)
 
 Pour installer les exemples depuis les sources, exécutez `python install-examples.py` à la racine du dépôt. Le script ajoute les fichiers manquants. [Parcourir les exemples Direct](examples/direct)
 
