@@ -34,12 +34,14 @@ Dans Direct, chaque argument après `input` crée un curseur à son nom, dans la
 
 Dans **Fonction SuperCollider**, utilisez **Entrée** pour ajouter des lignes. Placez les déclarations `var` au début de la fonction, terminez les instructions intermédiaires par `;` et laissez le signal de sortie en dernière expression. Cliquez sur **Évaluer le code** quand le moteur tourne, ou **Start SC** au premier lancement.
 
-Les 33 presets Direct commentés illustrent les bornes et le code multiligne. Installez-les avec la banque ci-dessous, puis ouvrez-les avec **Charger**.
+Les 37 presets Direct commentés illustrent les bornes et le code multiligne. Installez-les avec la banque ci-dessous, puis ouvrez-les avec **Charger**.
 
 - [Direct - Clip apres calcul](examples/direct/Direct%20-%20Clip%20apres%20calcul.scd) applique `(commande * 3).clip(1, 4)` au dénominateur après multiplication.
 - [Direct - Division douce](examples/direct/Direct%20-%20Division%20douce.scd) borne le dénominateur de 1 à 4.
 - [Direct - Filtre et niveau](examples/direct/Direct%20-%20Filtre%20et%20niveau.scd) sépare la fréquence en hertz et le gain.
 - [Direct - Echo court](examples/direct/Direct%20-%20Echo%20court.scd) convertit une durée en millisecondes et mélange le signal retardé.
+
+Pour essayer une durée entre **4 et 10 ms**, chargez un preset **Direct - 4-10 ms**. **Curseur normalise** répartit les 6 ms sur toute la course du curseur. **Curseur en secondes** déclare les bornes avec `@range`. **Clip du retard** illustre les plateaux de `demande.clip(0.004, 0.010)`. **Clip de modulation** applique les mêmes bornes après l’ajout d’un oscillateur. Les deux exemples avec `clip` fonctionnent aussi dans Direct sans `@range`.
 
 La [banque Direct](examples/direct) comprend aussi les filtres à quatre pôles et Moog, les égaliseurs, le compresseur anticipé et le limiteur inspirés du graphe de SCMixer, ainsi que des modulations, délais, traitements stéréo et effets de quantification.
 
@@ -55,7 +57,7 @@ Le ZIP Direct contient aussi un dossier **Presets** prêt à copier ici. Les deu
 
 Chaque preset correspond à un fichier `fx-<nom>.scfx`. Pour sauvegarder ou transférer votre bibliothèque, copiez ces fichiers.
 
-### Charger les 85 exemples
+### Charger les 89 exemples
 
 Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les exemples manquants dans le dossier des presets et préserve vos versions modifiées.
 
