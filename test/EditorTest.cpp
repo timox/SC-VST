@@ -33,7 +33,7 @@ static bool checkAudio(IPluginFactory* factory, HostApplication* host,IEditContr
         audio->getLatencySamples() != 64) return false;
     audio->setProcessing(true);
     timox::scfx::Preset preset;
-    preset.code = "{ |input, a, b, c, d| input * d }";
+    preset.code = "// @range d 1 3\n{ |input, a, b, c, d|\n var gain = (d - 1) / 2;\n input * gain\n}";
     const auto bytes = preset.encode();
     auto start = owned(new HostMessage);
     start->setMessageID("start");
@@ -167,17 +167,17 @@ int wmain(int argc,wchar_t** argv) {
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT
-    SetDlgItemTextW(dlg,204,L"{ |input, volume, cutoff=800| input * volume }");
+    SetDlgItemTextW(dlg,204,L"// @range cutoff 100 12000\r\n{ |input, volume, cutoff=800|\r\n input * volume\r\n}");
     SendDlgItemMessageW(dlg,209,BM_CLICK,0,0);
     ParameterInfo info{};
     wchar_t label[64]{};
     GetDlgItemTextW(dlg,220,label,64);
     if (std::wstring(label)!=L"volume" || controller->getParameterInfo(2,info)!=kResultOk ||
         info.id!=2 || std::u16string(info.title)!=u"cutoff" ||
-        !(GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE)) return 11;
+        (GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE)) return 11;
     GetDlgItemTextW(dlg,222,label,64);
-    if (std::wstring(label)!=L"Macro 3" || controller->getParameterInfo(3,info)!=kResultOk ||
-        std::u16string(info.title)!=u"Macro 3") return 11;
+    if (std::wstring(label)!=L"" || controller->normalizedParamToPlain(2,0.5)!=6050 || controller->getParameterInfo(3,info)!=kResultOk ||
+        !(info.flags&ParameterInfo::kIsHidden)) return 11;
     if (!checkAudio(factory,host,controller,dlg)) return 8;
 #endif
     view->removed(); view=nullptr; DestroyWindow(parent);

@@ -57,6 +57,7 @@ fs::path resources() {
 
 // Only paths controlled by the plug-in enter the command line. The user's formula is read from disk.
 std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::atomic<bool>& cancel) {
+    const auto ranges=macroRanges(code,argumentLabels(code));
     const auto sc=installPath(), bundle=resources();
     Workspace work;
     std::ofstream source(work.path/L"effect.scd",std::ios::binary);
@@ -85,7 +86,7 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
         std::getline(error,message);
         throw std::runtime_error(message.empty()?"SC compilation failed.":message);
     }
-    return std::make_unique<Engine>(rate,def,sc/L"plugins");
+    return std::make_unique<Engine>(rate,def,sc/L"plugins",ranges);
 }
 }
 

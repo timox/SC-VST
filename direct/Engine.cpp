@@ -22,7 +22,7 @@ void Engine::Cleanup::operator()(World* value) const noexcept {
     World_Cleanup(value);
 }
 
-Engine::Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins) {
+Engine::Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins,const MacroRanges& bounds) : ranges(bounds) {
     const auto pluginPath = plugins.u8string();
     WorldOptions options;
     options.mRealTime = false;
@@ -39,6 +39,7 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
     if (!def) throw std::runtime_error("Cannot load compiled SynthDef.");
     GraphDef_Define(world.get(), def);
     World_Start(world.get());
+    for (size_t i=0;i<ranges.size();++i) world->mControlBus[i]=ranges[i][0];
     sc_msg_iter args(0, "");
     Graph* graph = nullptr;
     if (Graph_New(world.get(), def, 1000, &args, &graph))
@@ -47,7 +48,10 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
 }
 
 void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,4>& macros) noexcept {
-    std::copy(macros.begin(),macros.end(),world->mControlBus);
+    for (size_t i=0;i<ranges.size();++i) {
+        const double t=std::clamp(macros[i],0.f,1.f);
+        world->mControlBus[i]=static_cast<float>((1.-t)*ranges[i][0]+t*ranges[i][1]);
+    }
     for (int i = 0; i < frames; ++i) {
         for (int ch = 0; ch < 2; ++ch) {
             const float sample = input && input[ch] ? input[ch][i] : 0.f;

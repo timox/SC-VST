@@ -1,5 +1,8 @@
 #include "controller.h"
 #include "ids.h"
+#ifdef SCFX_DIRECT
+#include "../direct/MacroRanges.h"
+#endif
 #include "state.h"
 #include "public.sdk/source/common/pluginview.h"
 #include <commctrl.h>
@@ -36,13 +39,26 @@ class Editor final : public CPluginView {
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
 #ifdef SCFX_DIRECT
     void showMacros() {
-        for (unsigned i=0;i<ctl->macroNames.size();++i)
-            put(220+i,ctl->macroTitle(i));
+        for (unsigned i=0;i<ctl->macroNames.size();++i) {
+            put(220+i,ctl->macroNames[i]);
+            const auto mode=ctl->macroNames[i].empty()?SW_HIDE:SW_SHOWNA;
+            if (mode!=SW_HIDE) {
+                std::ostringstream limits;
+                limits<<ctl->normalizedParamToPlain(i+1,0.)<<"  ...  "<<ctl->normalizedParamToPlain(i+1,1.);
+                put(224+i,limits.str());
+            }
+            ShowWindow(GetDlgItem(panel,224+i),mode);
+            ShowWindow(GetDlgItem(panel,220+i),mode);
+            ShowWindow(GetDlgItem(panel,216+i),mode);
+        }
     }
 #endif
     void display() {
         filling=true;
-        put(201,ctl->preset.name); put(204,ctl->preset.code); put(205,ctl->preset.notes);
+        auto code=ctl->preset.code;
+        for (size_t i=0;(i=code.find('\n',i))!=code.npos;++i)
+            if (!i || code[i-1]!='\r') {code.insert(i,1,'\r'); ++i;}
+        put(201,ctl->preset.name); put(204,code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
 #ifdef SCFX_DIRECT
         ctl->updateMacroNames(); showMacros();
@@ -50,7 +66,11 @@ class Editor final : public CPluginView {
         filling=false;
     }
     void capture() {
-        ctl->preset.name=text(panel,201); ctl->preset.code=text(panel,204); ctl->preset.notes=text(panel,205);
+        ctl->preset.name=text(panel,201); auto code=text(panel,204);
+        auto previous=ctl->preset.code;
+        previous.erase(std::remove(previous.begin(),previous.end(),'\r'),previous.end());
+        code.erase(std::remove(code.begin(),code.end(),'\r'),code.end());
+        if (code!=previous) ctl->preset.code=std::move(code); ctl->preset.notes=text(panel,205);
         ctl->preset.automatic=IsDlgButtonChecked(panel,207)==BST_CHECKED;
 #ifdef SCFX_DIRECT
         for (unsigned i=0;i<ctl->preset.macros.size();++i)
@@ -227,70 +247,26 @@ public:
 };
 }
 #ifdef SCFX_DIRECT
-// Inspect only the outer function declaration. Reading a project must never execute its SC code.
-static std::array<std::string,4> argumentLabels(std::string_view code) {
-    std::array<std::string,4> names{};
-    size_t pos=0;
-    auto skip=[&] {
-        while (pos<code.size()) {
-            if (std::isspace(static_cast<unsigned char>(code[pos]))) {++pos; continue;}
-            if (code.substr(pos,2)=="//") {pos=code.find('\n',pos); continue;}
-            if (code.substr(pos,2)=="/*") {
-                auto end=code.find("*/",pos+2);
-                pos=end==code.npos?code.size():end+2; continue;
-            }
-            break;
-        }
-    };
-    skip();
-    if (pos>=code.size() || code[pos++]!='{') return {};
-    skip();
-    if (pos>=code.size()) return {};
-    const bool bars=code[pos]=='|';
-    if (bars) ++pos;
-    else if (code.substr(pos,3)=="arg" && pos+3<code.size() &&
-             std::isspace(static_cast<unsigned char>(code[pos+3]))) pos+=3;
-    else return {};
-    for (unsigned index=0; index<=names.size(); ++index) {
-        skip();
-        const auto start=pos;
-        if (pos>=code.size() || !std::isalpha(static_cast<unsigned char>(code[pos]))) return {};
-        while (pos<code.size() && (std::isalnum(static_cast<unsigned char>(code[pos])) || code[pos]=='_')) ++pos;
-        if (index) names[index-1]=std::string(code.substr(start,pos-start));
-        skip();
-        if (pos<code.size() && code[pos]=='=') {
-            int depth=0;
-            char quote=0;
-            while (++pos<code.size()) {
-                const char ch=code[pos];
-                if (quote) {
-                    if (ch=='\\' && pos+1<code.size()) ++pos;
-                    else if (ch==quote) quote=0;
-                } else if (ch=='"' || ch=='\'') quote=ch;
-                else if (ch=='(' || ch=='[' || ch=='{') ++depth;
-                else if (ch==')' || ch==']' || ch=='}') --depth;
-                else if (!depth && (ch==',' || ch==(bars?'|':';'))) break;
-            }
-        }
-        if (pos>=code.size()) return {};
-        if (code[pos]==(bars?'|':';')) break;
-        if (code[pos++]!=',') return {};
-    }
-    return names;
-}
 void Controller::updateMacroNames() {
     auto names=argumentLabels(preset.code);
-    if (names==macroNames) return;
+    MacroRanges ranges;
+    try { ranges=macroRanges(preset.code,names); }
+    catch (const std::invalid_argument& error) {status=error.what(); return;}
+    bool changed=names!=macroNames;
     macroNames=std::move(names);
     for (unsigned i=0;i<macroNames.size();++i) {
         const auto title=macroTitle(i);
         if (auto* p=parameters.getParameter(i+1)) {
+            auto* range=static_cast<RangeParameter*>(p);
+            changed|=range->getMin()!=ranges[i][0] || range->getMax()!=ranges[i][1];
+            range->setMin(ranges[i][0]); range->setMax(ranges[i][1]);
             auto& info=p->getInfo();
+            info.flags=macroNames[i].empty()?ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly:ParameterInfo::kCanAutomate;
             UString(info.title,128).fromAscii(title.c_str());
             UString(info.shortTitle,128).fromAscii(title.c_str());
         }
     }
-    if (componentHandler) componentHandler->restartComponent(kParamTitlesChanged);
+    if (changed && componentHandler) componentHandler->restartComponent(kParamTitlesChanged);
 }
 #endif
 tresult PLUGIN_API Controller::initialize(FUnknown* host) {
@@ -299,7 +275,7 @@ tresult PLUGIN_API Controller::initialize(FUnknown* host) {
 #ifdef SCFX_DIRECT
     if (result==kResultOk) {
         const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
-        for (unsigned i=0;i<4;++i) parameters.addParameter(names[i],nullptr,0,0.,ParameterInfo::kCanAutomate,i+1);
+        for (unsigned i=0;i<4;++i) parameters.addParameter(new RangeParameter(names[i],i+1,nullptr,0.,1.,0.,0,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly));
     }
 #endif
     return result;

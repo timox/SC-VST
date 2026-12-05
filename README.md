@@ -21,19 +21,33 @@ Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur *
 { |input| LPF.ar(input, 1800) }
 ```
 
-Les arguments après `input` nomment les curseurs et les paramètres d’automation dans Direct. Dans l’exemple ci-dessous, **frequence** règle le filtre de 100 Hz à 12 kHz et **gain** règle le niveau. Cliquez sur **Évaluer le code** après avoir changé un nom. Les quatre curseurs restent visibles. Chaque argument déclaré donne son nom au curseur correspondant. Les emplacements libres gardent leur nom « Macro » et leur numéro. Chaque valeur va de 0 à 1. L’automation reste liée à la position de l’argument lors d’un renommage.
+Dans Direct, chaque argument après `input` crée un curseur à son nom, dans la limite de quatre. Un commentaire `// @range nom minimum maximum` sur sa propre ligne définit les bornes, incluses, dans les unités de la formule. Sans cette ligne, la plage est de 0 à 1. Utilisez un point pour les décimales. L’automation de l’hôte parcourt la même plage.
 
 ```supercollider
-{ |input, frequence, gain|
-    LPF.ar(input, frequence.linexp(0, 1, 100, 12000)) * gain.linlin(0, 1, 0.25, 1)
+// @range diviseur 1 4
+{ |input, diviseur|
+    // À 1, le signal est inchangé. À 4, son amplitude est divisée par quatre.
+    var sortie = input / diviseur;
+    sortie
 }
 ```
 
-![Éditeur de Timox SC FX Direct avec la formule du délai stéréo, le réglage Dry/Wet et les boutons de démarrage et d’évaluation.](docs/images/direct.png)
+Dans **Fonction SuperCollider**, utilisez **Entrée** pour ajouter des lignes. Placez les déclarations `var` au début de la fonction, terminez les instructions intermédiaires par `;` et laissez le signal de sortie en dernière expression. Cliquez sur **Évaluer le code** quand le moteur tourne, ou **Start SC** au premier lancement.
+
+Les 33 presets Direct commentés illustrent les bornes et le code multiligne. Installez-les avec la banque ci-dessous, puis ouvrez-les avec **Charger**.
+
+- [Direct - Clip apres calcul](examples/direct/Direct%20-%20Clip%20apres%20calcul.scd) applique `(commande * 3).clip(1, 4)` au dénominateur après multiplication.
+- [Direct - Division douce](examples/direct/Direct%20-%20Division%20douce.scd) borne le dénominateur de 1 à 4.
+- [Direct - Filtre et niveau](examples/direct/Direct%20-%20Filtre%20et%20niveau.scd) sépare la fréquence en hertz et le gain.
+- [Direct - Echo court](examples/direct/Direct%20-%20Echo%20court.scd) convertit une durée en millisecondes et mélange le signal retardé.
+
+La [banque Direct](examples/direct) comprend aussi les filtres à quatre pôles et Moog, les égaliseurs, le compresseur anticipé et le limiteur inspirés du graphe de SCMixer, ainsi que des modulations, délais, traitements stéréo et effets de quantification.
+
+![Éditeur de Timox SC FX Direct avec l’exemple de division bornée et le curseur diviseur.](docs/images/direct.png)
 
 ### Emplacement des presets sous Windows
 
-Les deux VST3 partagent le même dossier pour les exemples et les presets enregistrés avec **Sauver**. Collez ce chemin dans la barre d’adresse de l’Explorateur Windows, puis appuyez sur **Entrée**.
+Le ZIP Direct contient aussi un dossier **Presets** prêt à copier ici. Les deux VST3 partagent le même dossier pour les exemples et les presets enregistrés avec **Sauver**. Collez ce chemin dans la barre d’adresse de l’Explorateur Windows, puis appuyez sur **Entrée**.
 
 ```text
 %LOCALAPPDATA%\TimoxVasio\SC FX\Presets
@@ -41,7 +55,7 @@ Les deux VST3 partagent le même dossier pour les exemples et les presets enregi
 
 Chaque preset correspond à un fichier `fx-<nom>.scfx`. Pour sauvegarder ou transférer votre bibliothèque, copiez ces fichiers.
 
-### Charger les 52 exemples
+### Charger les 85 exemples
 
 Téléchargez les sources du dépôt, puis exécutez `python install-examples.py` depuis leur dossier racine. Le script ajoute les exemples manquants dans le dossier des presets et préserve vos versions modifiées.
 
