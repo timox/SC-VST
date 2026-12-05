@@ -167,6 +167,14 @@ int wmain(int argc,wchar_t** argv) {
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT
+    SetDlgItemTextW(dlg,204,L"{ |input, volume, cutoff=800| input * volume }");
+    SendDlgItemMessageW(dlg,209,BM_CLICK,0,0);
+    ParameterInfo info{};
+    wchar_t label[64]{};
+    GetDlgItemTextW(dlg,220,label,64);
+    if (std::wstring(label)!=L"volume" || controller->getParameterInfo(2,info)!=kResultOk ||
+        info.id!=2 || std::u16string(info.title)!=u"cutoff" ||
+        (GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE)) return 11;
     if (!checkAudio(factory,host,controller,dlg)) return 8;
 #endif
     view->removed(); view=nullptr; DestroyWindow(parent);

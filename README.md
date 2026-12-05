@@ -21,7 +21,7 @@ Faites jouer un son sur la piste, ouvrez **Timox SC FX Direct** et cliquez sur *
 { |input| LPF.ar(input, 1800) }
 ```
 
-**Macro 1 à Macro 4** apparaissent dans la liste des paramètres automatisables de l’hôte et dans l’éditeur Direct. Chaque valeur va de 0 à 1. La formule reçoit ces valeurs dans l’ordre, après l’entrée stéréo. Les noms des arguments sont libres. Par exemple, automatisez **Macro 1** pour balayer le filtre de 100 Hz à 12 kHz et **Macro 2** pour ajuster le gain. Les formules à un seul argument continuent de fonctionner.
+Les arguments après `input` nomment les curseurs et les paramètres d’automation dans Direct. Dans l’exemple ci-dessous, **frequence** règle le filtre de 100 Hz à 12 kHz et **gain** règle le niveau. Cliquez sur **Évaluer le code** après avoir changé un nom. L’éditeur affiche uniquement les arguments déclarés, jusqu’à quatre, chacun de 0 à 1. L’automation reste liée à la position de l’argument lors d’un renommage.
 
 ```supercollider
 { |input, frequence, gain|

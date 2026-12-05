@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstring>
 #include <sstream>
+#include <cctype>
+#include "pluginterfaces/base/ustring.h"
 #include <vector>
 
 using namespace Steinberg;
@@ -32,10 +34,24 @@ class Editor final : public CPluginView {
     HWND panel=nullptr;
     bool filling=false;
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
+#ifdef SCFX_DIRECT
+    void showMacros() {
+        for (unsigned i=0;i<ctl->macroNames.size();++i) {
+            const auto& name=ctl->macroNames[i];
+            put(220+i,name);
+            const auto visibility=name.empty()?SW_HIDE:SW_SHOWNA;
+            ShowWindow(GetDlgItem(panel,220+i),visibility);
+            ShowWindow(GetDlgItem(panel,216+i),visibility);
+        }
+    }
+#endif
     void display() {
         filling=true;
         put(201,ctl->preset.name); put(204,ctl->preset.code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
+#ifdef SCFX_DIRECT
+        ctl->updateMacroNames(); showMacros();
+#endif
         filling=false;
     }
     void capture() {
@@ -127,6 +143,9 @@ class Editor final : public CPluginView {
 #endif
             display();
         }
+#ifdef SCFX_DIRECT
+        if (id==208 || id==209) {ctl->updateMacroNames(); showMacros();}
+#endif
         ctl->command(id==208?"start":id==209?"evaluate":"settings");
     }
     static INT_PTR CALLBACK procedure(HWND hwnd,UINT m,WPARAM w,LPARAM l) {
@@ -212,12 +231,79 @@ public:
     }
 };
 }
+#ifdef SCFX_DIRECT
+// Inspect only the outer function declaration. Reading a project must never execute its SC code.
+static std::array<std::string,4> argumentLabels(std::string_view code) {
+    std::array<std::string,4> names{};
+    size_t pos=0;
+    auto skip=[&] {
+        while (pos<code.size()) {
+            if (std::isspace(static_cast<unsigned char>(code[pos]))) {++pos; continue;}
+            if (code.substr(pos,2)=="//") {pos=code.find('\n',pos); continue;}
+            if (code.substr(pos,2)=="/*") {
+                auto end=code.find("*/",pos+2);
+                pos=end==code.npos?code.size():end+2; continue;
+            }
+            break;
+        }
+    };
+    skip();
+    if (pos>=code.size() || code[pos++]!='{') return {};
+    skip();
+    if (pos>=code.size()) return {};
+    const bool bars=code[pos]=='|';
+    if (bars) ++pos;
+    else if (code.substr(pos,3)=="arg" && pos+3<code.size() &&
+             std::isspace(static_cast<unsigned char>(code[pos+3]))) pos+=3;
+    else return {};
+    for (unsigned index=0; index<=names.size(); ++index) {
+        skip();
+        const auto start=pos;
+        if (pos>=code.size() || !std::isalpha(static_cast<unsigned char>(code[pos]))) return {};
+        while (pos<code.size() && (std::isalnum(static_cast<unsigned char>(code[pos])) || code[pos]=='_')) ++pos;
+        if (index) names[index-1]=std::string(code.substr(start,pos-start));
+        skip();
+        if (pos<code.size() && code[pos]=='=') {
+            int depth=0;
+            char quote=0;
+            while (++pos<code.size()) {
+                const char ch=code[pos];
+                if (quote) {
+                    if (ch=='\\' && pos+1<code.size()) ++pos;
+                    else if (ch==quote) quote=0;
+                } else if (ch=='"' || ch=='\'') quote=ch;
+                else if (ch=='(' || ch=='[' || ch=='{') ++depth;
+                else if (ch==')' || ch==']' || ch=='}') --depth;
+                else if (!depth && (ch==',' || ch==(bars?'|':';'))) break;
+            }
+        }
+        if (pos>=code.size()) return {};
+        if (code[pos]==(bars?'|':';')) break;
+        if (code[pos++]!=',') return {};
+    }
+    return names;
+}
+void Controller::updateMacroNames() {
+    auto names=argumentLabels(preset.code);
+    if (names==macroNames) return;
+    macroNames=std::move(names);
+    for (unsigned i=0;i<macroNames.size();++i) {
+        const auto title=macroNames[i].empty()?"Libre "+std::to_string(i+1):macroNames[i];
+        if (auto* p=parameters.getParameter(i+1)) {
+            auto& info=p->getInfo();
+            UString(info.title,128).fromAscii(title.c_str());
+            UString(info.shortTitle,128).fromAscii(title.c_str());
+        }
+    }
+    if (componentHandler) componentHandler->restartComponent(kParamTitlesChanged);
+}
+#endif
 tresult PLUGIN_API Controller::initialize(FUnknown* host) {
     auto result=EditController::initialize(host);
     if (result==kResultOk) parameters.addParameter(STR16("Dry/Wet"),nullptr,0,1.,ParameterInfo::kCanAutomate,kWet);
 #ifdef SCFX_DIRECT
     if (result==kResultOk) {
-        const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
+        const TChar* names[]={STR16("Libre 1"),STR16("Libre 2"),STR16("Libre 3"),STR16("Libre 4")};
         for (unsigned i=0;i<4;++i) parameters.addParameter(names[i],nullptr,0,0.,ParameterInfo::kCanAutomate,i+1);
     }
 #endif
@@ -233,6 +319,7 @@ tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
     routeKeys[0]=value.substr(0,split); routeKeys[1]=value.substr(split+1);
 #endif
 #ifdef SCFX_DIRECT
+    updateMacroNames();
     for (unsigned i=0;i<preset.macros.size();++i) setParamNormalized(i+1,preset.macros[i]);
 #endif
     return setParamNormalized(kWet,preset.wet);

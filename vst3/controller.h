@@ -6,7 +6,10 @@ class Controller final : public Steinberg::Vst::EditController {
 public:
     Preset preset;
     std::string status;
-#ifndef SCFX_DIRECT
+#ifdef SCFX_DIRECT
+    std::array<std::string,4> macroNames{};
+    void updateMacroNames();
+#else
     std::string portList, routeKeys[2]{"-","-"};
     Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     void applyRoutes();
