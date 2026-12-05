@@ -4,6 +4,7 @@
 #include "pluginterfaces/gui/iplugview.h"
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include <windows.h>
+#include <commctrl.h>
 #include <cstdio>
 
 #include "../dsp/Preset.h"
@@ -211,9 +212,15 @@ int wmain(int argc,wchar_t** argv) {
     SetDlgItemTextW(dlg,204,L"{ |input| LPF.ar(input, 1800) }");
     SendDlgItemMessageW(dlg,234,BM_CLICK,0,0);
     wchar_t sheet[4096]{};
+    if (ListView_GetItemCount(GetDlgItem(dlg,239))!=2) return 17;
+    ListView_SetItemState(GetDlgItem(dlg,239),1,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
     GetDlgItemTextW(dlg,232,sheet,4096);
-    if (std::wstring(sheet).find(L"freq:Hz = 1800")==std::wstring::npos ||
+    if (std::wstring(sheet).find(L"Expression : 1800")==std::wstring::npos ||
         std::wstring(sheet).find(L"SCMixer")==std::wstring::npos) {std::fwprintf(stderr,L"Fiche: %ls\n",sheet);return 12;}
+    if (SendDlgItemMessageW(dlg,237,CB_GETCOUNT,0,0)!=2) return 15;
+    SendDlgItemMessageW(dlg,240,BM_CLICK,0,0);
+    GetDlgItemTextW(dlg,232,sheet,4096);
+    if (!wcsstr(sheet,L"Cutoff frequency in Hertz.") || !wcsstr(sheet,L"Examples")) return 16;
     SendDlgItemMessageW(dlg,230,BM_CLICK,0,0);
     GetDlgItemTextW(dlg,232,sheet,4096);
     if (std::wstring(sheet).find(L"@range")==std::wstring::npos) return 13;

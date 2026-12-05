@@ -4,7 +4,7 @@ Direct applique une formule SuperCollider au son d’une piste stéréo. Les arg
 
 ## Installer et entendre le premier effet
 
-Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/releases/download/direct-v1.1.1/Timox-SC-FX-Direct-1.1.1-Setup-x64.exe), le VST3 et les presets sont copiés automatiquement. Installez SuperCollider comme indiqué à l’étape 1, lancez l’installateur Direct, puis passez à l’étape 4. La désinstallation depuis les applications Windows conserve votre bibliothèque de presets.
+Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/releases/download/direct-v1.1.2/Timox-SC-FX-Direct-1.1.2-Setup-x64.exe), le VST3 et les presets sont copiés automatiquement. Installez SuperCollider comme indiqué à l’étape 1, lancez l’installateur Direct, puis passez à l’étape 4. La désinstallation depuis les applications Windows conserve votre bibliothèque de presets.
 
 1. Installez SuperCollider **3.14.1 x64** dans `C:\Program Files\SuperCollider-3.14.1`.
 2. Décompressez le ZIP Direct. Copiez le dossier entier **Timox SC FX Direct.vst3** dans `C:\Program Files\Common Files\VST3`. Si Windows refuse de remplacer la version précédente, fermez l’hôte qui l’utilise.
@@ -19,6 +19,12 @@ Avec l’[installateur Direct pour Windows x64](https://github.com/timox/SC-VST/
 ## Lire la toile et la fiche DSP
 
 Dans l’éditeur sombre, déplacez **centre**, **largeur** ou **gainDb** du preset **Direct - Egaliseur parametrique**. Chaque sommet suit un curseur. Le centre correspond à son minimum et le contour à son maximum. La valeur dans la formule et ses bornes figurent au-dessus du curseur. **Dry/Wet** a son propre axe. L’automation de l’hôte actualise aussi le profil. La toile montre les positions simultanées ; une corrélation statistique demanderait un historique de mesures.
+
+La **Fiche DSP** organise les arguments dans un tableau avec leur appel, leur nom et leur accès. Sélectionnez une ligne pour voir son expression, ses commandes liées et sa contrainte éventuelle. **Lire la page SC** affiche la documentation de la classe sélectionnée.
+
+![Fiche DSP avec tableau d’arguments et détail de la fréquence sélectionnée.](images/dsp-sheet.png)
+
+Dans **Fiche DSP**, ouvrez la liste **Aide SC** et choisissez **Documentation · DelayN** si votre formule appelle `DelayN.ar`. La description, les arguments et les exemples proviennent de la page en anglais installée avec SuperCollider 3.14.1. **Analyse de la fonction** revient à la fiche de votre code.
 
 **Fiche DSP** analyse la fonction affichée sans lancer le son. Pour `LPF.ar(input, 1800)`, elle identifie le signal `input` et la constante de fréquence `1800` que vous pouvez exposer comme curseur. Les arguments déjà réglables, les expressions calculées et les durées fixées à la création sont distingués. Les annotations **SCMixer** reprennent les descriptions du catalogue de modèles pour les filtres et la dynamique. Les appels inconnus conservent leurs arguments positionnels. **Fonction** ramène au code ; **Aide** ouvre un mémo utilisable hors ligne.
 

@@ -1,6 +1,6 @@
 ﻿; Build from the payload of the published Direct ZIP.
 #define Product "Timox SC FX Direct"
-#define Version "1.1.1"
+#define Version "1.1.2"
 #define Bundle Product + ".vst3"
 #ifndef Payload
   #error Pass /DPayload=<extracted Direct ZIP directory>
@@ -38,7 +38,7 @@ RestartApplications=no
 WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-OutputBaseFilename=Timox-SC-FX-Direct-1.1.1-Setup-x64
+OutputBaseFilename=Timox-SC-FX-Direct-1.1.2-Setup-x64
 UninstallDisplayName={#Product}
 SetupLogging=yes
 
@@ -49,7 +49,7 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Source: "{#Payload}\{#Bundle}\*"; DestDir: "{#Plugins}\{#Bundle}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#Payload}\Presets\*.scfx"; DestDir: "{app}\Presets"; Flags: ignoreversion
 Source: "..\docs\guide-direct.md"; DestDir: "{app}\docs"; Flags: ignoreversion
-Source: "{#Payload}\docs\images\direct.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "{#Payload}\docs\images\*.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
 Source: "install-presets.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Code]

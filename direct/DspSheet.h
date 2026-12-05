@@ -5,8 +5,12 @@
 #include <vector>
 
 namespace timox::scfx {
+struct DspArgument {
+    std::string call,name,expression,access,note,scClass;
+    std::vector<std::string> controls;
+};
 // Analyse the displayed source without evaluating it or contacting scsynth.
-inline std::string dspSheet(const std::string& code,std::array<std::string,4>* units=nullptr) {
+inline std::string dspSheet(const std::string& code,std::array<std::string,4>* units=nullptr,std::vector<std::string>* helpClasses=nullptr,std::vector<DspArgument>* rows=nullptr) {
     // Each entry follows the positional SC class method, up to its optional mul/add.
     // A leading ! marks a structural argument fixed when the graph is created.
     static const std::map<std::string,std::string> signatures={
@@ -51,6 +55,23 @@ inline std::string dspSheet(const std::string& code,std::array<std::string,4>* u
     out<<"PARAMÈTRES DÉCLARÉS\r\n";
     for (const auto& name:names) if (!name.empty()) out<<name<<"   ·   réglable dans le VST\r\n";
     if (names[0].empty()) out<<"Aucun argument de contrôle déclaré.\r\n";
+    std::map<std::string,std::vector<std::string>> dependencies;
+    for (const auto& name:names) if (!name.empty()) {
+        dependencies[name]={name};
+        if (rows) rows->push_back({"Fonction",name,name,"Réglable","Argument exposé à l’hôte.",{}, {name}});
+    }
+    auto controlsFor=[&](const std::string& expression) {
+        std::vector<std::string> result;
+        for (size_t pos=0;pos<expression.size();) {
+            if (!ident(expression[pos])) {++pos;continue;}
+            const auto start=pos++;
+            while (pos<expression.size() && ident(expression[pos])) ++pos;
+            const auto it=dependencies.find(expression.substr(start,pos-start));
+            if (it!=dependencies.end()) for (const auto& key:it->second)
+                if (std::find(result.begin(),result.end(),key)==result.end()) result.push_back(key);
+        }
+        return result;
+    };
     bool heading=false;
     for (size_t pos=0;(pos=clean.find("var",pos))!=clean.npos;pos+=3) {
         if ((pos && ident(clean[pos-1])) || pos+3>=clean.size() ||
@@ -60,6 +81,16 @@ inline std::string dspSheet(const std::string& code,std::array<std::string,4>* u
         auto end=clean.find_first_of(";{}",begin);
         if (end==clean.npos || clean[end]!=';') continue;
         if (!heading) {out<<"\r\nVARIABLES LOCALES · CALCUL\r\n";heading=true;}
+        const auto eq=clean.find('=',begin);
+        if (eq<end) {
+            const auto expr=clean.substr(eq+1,end-eq-1);
+            auto key=clean.substr(begin,eq-begin);
+            key.erase(key.find_last_not_of(" \t\n\r")+1);
+            if (!key.empty() && std::all_of(key.begin(),key.end(),ident)) {
+                dependencies[key]=controlsFor(expr);
+                if (rows) rows->push_back({"Variable locale",key,expr,"Calculé",{}, {},dependencies[key]});
+            }
+        }
         out<<clean.substr(begin,end-begin)<<"\r\n";
     }
     out<<"\r\nAPPELS ET ARGUMENTS\r\n";
@@ -70,6 +101,8 @@ inline std::string dspSheet(const std::string& code,std::array<std::string,4>* u
         while (i<clean.size() && ident(clean[i])) ++i;
         const auto name=clean.substr(start,i-start);
         if (clean.compare(i,4,".ar(") && clean.compare(i,4,".kr(")) continue;
+        if (helpClasses && std::find(helpClasses->begin(),helpClasses->end(),name)==helpClasses->end())
+            helpClasses->push_back(name);
         const auto signature=signatures.find(name);
         std::vector<std::string> roles;
         if (signature!=signatures.end()) {
@@ -116,6 +149,10 @@ inline std::string dspSheet(const std::string& code,std::array<std::string,4>* u
                         literal?"Constante":"Expression calculée";
                     out<<"  "<<(role.empty()?"arg "+std::to_string(index+1):role)<<" = "<<expr<<"   ·   "<<kind<<"\r\n";
                     const auto ref=modelNotes.find(name+clean.substr(i,3)+" / "+role.substr(0,role.find(':')));
+                    if (rows) rows->push_back({name+clean.substr(i,3),
+                        role.empty()?"arg "+std::to_string(index+1):role,expr,kind,
+                        ref==modelNotes.end()?std::string{}:"Repère SCMixer · "+ref->second,
+                        name,controlsFor(expr)});
                     if (ref!=modelNotes.end()) out<<"     SCMixer · "<<ref->second<<"\r\n";
                 }
                 ++index;arg=j+1;

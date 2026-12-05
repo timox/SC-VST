@@ -51,6 +51,16 @@ class Editor final : public CPluginView {
     HBRUSH bg=CreateSolidBrush(graphics::background), edit=CreateSolidBrush(graphics::surface);
     HFONT heading=nullptr,mono=nullptr;
     void style() {
+        HWND list=GetDlgItem(panel,239);
+        ListView_SetExtendedListViewStyle(list,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER|LVS_EX_LABELTIP);
+        ListView_SetBkColor(list,graphics::surface);ListView_SetTextBkColor(list,graphics::surface);ListView_SetTextColor(list,graphics::ink);
+        const wchar_t* titles[]={L"Appel / origine",L"Argument",L"Accès"};
+        const int widths[]={88,86,92};
+        for(int i=0;i<3;++i) {
+            RECT w{0,0,widths[i],0};MapDialogRect(panel,&w);
+            LVCOLUMNW col{};col.mask=LVCF_WIDTH|LVCF_TEXT;col.cx=w.right;col.pszText=const_cast<wchar_t*>(titles[i]);
+            SendMessageW(list,LVM_INSERTCOLUMNW,i,reinterpret_cast<LPARAM>(&col));
+        }
         LOGFONTW font{};
         GetObjectW(reinterpret_cast<HFONT>(SendMessageW(panel,WM_GETFONT,0,0)),sizeof(font),&font);
         font.lfWeight=FW_BOLD; font.lfHeight=font.lfHeight*5/4;
@@ -60,9 +70,122 @@ class Editor final : public CPluginView {
         wcscpy_s(font.lfFaceName,L"Consolas"); mono=CreateFontIndirectW(&font);
         SendDlgItemMessageW(panel,204,WM_SETFONT,reinterpret_cast<WPARAM>(mono),TRUE);
     }
+    std::vector<std::string> helpClasses;
+    std::string sheet;
+    std::vector<DspArgument> rows;
+    std::vector<std::string> selectedControls;
+    void readArgument() {
+        const int index=ListView_GetNextItem(GetDlgItem(panel,239),-1,LVNI_SELECTED);
+        const bool valid=index>=0 && static_cast<size_t>(index)<rows.size();
+        selectedControls=valid?rows[index].controls:std::vector<std::string>{};
+        for (int id=220;id<224;++id) InvalidateRect(GetDlgItem(panel,id),nullptr,TRUE);
+        EnableWindow(GetDlgItem(panel,240),valid && !rows[index].scClass.empty());
+        if (!valid) {put(232,rows.empty()?sheet:"Sélectionnez un argument dans le tableau.");return;}
+        const auto& row=rows[index];
+        std::ostringstream info;
+        info<<row.call<<"  /  "<<row.name<<"   ·   "<<row.access<<"\r\nExpression : "<<row.expression<<"\r\n";
+        if (!row.controls.empty()) {
+            info<<"Commandes liées : ";
+            for (size_t i=0;i<row.controls.size();++i) info<<(i?", ":"")<<row.controls[i];
+            info<<"\r\n";
+        }
+        if (row.access=="Fixe à la création") info<<"Contrainte SC : cette valeur est fixée à la création du graphe.\r\n";
+        if (row.access=="Constante à exposer") info<<"Pour l’automatiser, remplacez la constante par un argument déclaré après input.\r\n";
+        info<<row.note;
+        put(232,info.str());
+    }
+    void fillTable() {
+        HWND list=GetDlgItem(panel,239);
+        ListView_DeleteAllItems(list);
+        for (int i=0;i<static_cast<int>(rows.size());++i) {
+            const auto& row=rows[i];
+            const std::string* fields[]={&row.call,&row.name,&row.access};
+            for (int col=0;col<3;++col) {
+                auto value=wide(*fields[col]);
+                LVITEMW item{};item.mask=LVIF_TEXT;item.iItem=i;item.iSubItem=col;item.pszText=value.data();
+                SendMessageW(list,col?LVM_SETITEMTEXTW:LVM_INSERTITEMW,i,reinterpret_cast<LPARAM>(&item));
+            }
+        }
+        if (!rows.empty()) {
+            const auto first=std::find_if(rows.begin(),rows.end(),[](const DspArgument& r) {
+                return !r.scClass.empty() && (r.access=="Réglable" || r.access=="Constante à exposer");
+            });
+            const int index=first==rows.end()?0:static_cast<int>(first-rows.begin());
+            ListView_SetItemState(list,index,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
+            ListView_EnsureVisible(list,index,FALSE);
+        }
+    }
+    void detailArea(int top,int bottom) {
+        RECT box{10,top,287,bottom};MapDialogRect(panel,&box);
+        MoveWindow(GetDlgItem(panel,232),box.left,box.top,box.right-box.left,box.bottom-box.top,TRUE);
+    }
+    void readHelpPage() {
+        const auto selected=SendDlgItemMessageW(panel,237,CB_GETCURSEL,0,0);
+        const bool summary=selected<=0 || static_cast<size_t>(selected)>helpClasses.size();
+        for (auto id:{239,240,241}) ShowWindow(GetDlgItem(panel,id),summary?SW_SHOWNA:SW_HIDE);
+        detailArea(summary?193:75,264);
+        if (summary) {readArgument();return;}
+        const auto& name=helpClasses[selected-1];
+        PWSTR programFiles=nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles,0,nullptr,&programFiles))) {
+            put(232,"Impossible de localiser Program Files.");return;
+        }
+        auto file=std::filesystem::path(programFiles)/L"SuperCollider-3.14.1"/L"HelpSource"/L"Classes"/(name+".schelp");
+        CoTaskMemFree(programFiles);
+        std::ifstream in(file);
+        if (!in) {put(232,"Aucune page locale trouvée pour "+name+" dans SuperCollider 3.14.1.");return;}
+        std::ostringstream doc;
+        bool code=false;
+        for (std::string line;std::getline(in,line);) {
+            if (line=="::") {code=false;continue;}
+            if (!code) {
+                const auto sep=line.find("::");
+                if (sep!=line.npos && sep>0 && std::all_of(line.begin(),line.begin()+sep,
+                    [](unsigned char ch){return std::isalpha(ch);})) {
+                    auto tag=line.substr(0,sep);
+                    std::transform(tag.begin(),tag.end(),tag.begin(),[](unsigned char ch){return static_cast<char>(std::tolower(ch));});
+                    if (tag=="code" && sep+2==line.size()) {code=true;continue;}
+                    if (tag=="class" || tag=="summary" || tag=="argument" || tag=="method" || tag=="categories" ||
+                        tag=="related" || tag=="description" || tag=="examples" || tag=="classmethods" ||
+                        tag=="instancemethods" || tag=="section" || tag=="subsection")
+                        line.replace(sep,2,"  ");
+                }
+            }
+            if (!code) {
+                for (std::string prefix:{"link::","code::","strong::","emphasis::","teletype::"}) {
+                    size_t pos=0;
+                    while ((pos=line.find(prefix,pos))!=line.npos) {
+                        auto end=line.find("::",pos+prefix.size());
+                        if (end==line.npos) break;
+                        line.erase(end,2);line.erase(pos,prefix.size());pos=end-prefix.size();
+                    }
+                }
+            }
+            doc<<line<<"\r\n";
+        }
+        put(232,doc.str());
+    }
     void page(int next) {
         tab=next;
-        if (next==234) put(232,dspSheet(text(panel,204)));
+        const bool inspector=next==234;
+        RECT area{10,inspector?73:54,287,167}; MapDialogRect(panel,&area);
+        MoveWindow(GetDlgItem(panel,232),area.left,area.top,area.right-area.left,area.bottom-area.top,TRUE);
+        for (auto id:{237,238}) ShowWindow(GetDlgItem(panel,id),inspector?SW_SHOWNA:SW_HIDE);
+        for (auto id:{211,242,205,243}) ShowWindow(GetDlgItem(panel,id),inspector?SW_HIDE:SW_SHOWNA);
+        for (auto id:{239,240,241}) ShowWindow(GetDlgItem(panel,id),SW_HIDE);
+        if (inspector) {
+            rows.clear();helpClasses.clear();
+            sheet=dspSheet(text(panel,204),nullptr,&helpClasses,&rows);
+            fillTable();
+            auto combo=GetDlgItem(panel,237);
+            SendMessageW(combo,CB_RESETCONTENT,0,0);
+            SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Analyse de la fonction"));
+            for (const auto& name:helpClasses) {
+                auto title=wide("Documentation · "+name);
+                SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(title.c_str()));
+            }
+            SendMessageW(combo,CB_SETCURSEL,0,0); readHelpPage();
+        }
         if (next==230) put(232,
             "PREMIER EFFET\r\nChargez un preset puis cliquez sur Start SC. Modifiez la fonction sur plusieurs lignes, puis cliquez sur Évaluer le code. Dry/Wet dose le signal traité.\r\n\r\n"
             "EXPOSER UNE VARIABLE\r\nLPF.ar(input, 1800) contient une fréquence fixe. Remplacez la formule par :\r\n\r\n"
@@ -70,7 +193,7 @@ class Editor final : public CPluginView {
             "Le curseur coupure et son automation vont de 100 à 12000 Hz. Jusqu’à quatre arguments après input peuvent être exposés.\r\n\r\n"
             "BORNER UN RÉSULTAT\r\nPour un délai : demande.clip(0.004, 0.010) garde le résultat entre 4 et 10 ms. Pour une division : // @range diviseur 1 4 exclut zéro.\r\n\r\n"
             "LIRE LA TOILE\r\nChaque axe représente un réglage, dont Dry/Wet. Centre = minimum, bord = maximum. Déplacez un curseur ou relisez une automation pour comparer leurs mouvements. Avec un ou deux axes, les points restent lisibles sur des anneaux.\r\n\r\n"
-            "FICHE DSP\r\nLa fiche analyse le texte affiché. Une constante à exposer peut devenir un argument. Un temps maximal de délai ou une fenêtre de PitchShift reste fixé à la création. Les annotations SCMixer décrivent ses modèles de référence.\r\n\r\n"
+            "FICHE DSP\r\nLa liste Aide SC donne accès aux pages locales des classes de la formule. La fiche analyse le texte affiché. Une constante à exposer peut devenir un argument. Un temps maximal de délai ou une fenêtre de PitchShift reste fixé à la création. Les annotations SCMixer décrivent ses modèles de référence.\r\n\r\n"
             "CPU DSP ET UGENS\r\nLe pourcentage indique le temps de rendu de cette instance rapporté à la durée audio, sur environ 250 ms. 100 % consomme tout le temps disponible. Le nombre d’UGens provient du graphe compilé, expansion stéréo comprise. Le tiret indique une mesure indisponible.");
         ShowWindow(GetDlgItem(panel,204),next==233?SW_SHOWNA:SW_HIDE);
         ShowWindow(GetDlgItem(panel,232),next==233?SW_HIDE:SW_SHOWNA);
@@ -245,12 +368,17 @@ class Editor final : public CPluginView {
             const int id=GetDlgCtrlID(reinterpret_cast<HWND>(l));
             const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232 || id==211;
             SetBkColor(dc,field?graphics::surface:graphics::background);
-            SetTextColor(dc,id==235 || id==236 || id==250?graphics::accent:graphics::ink);
+            const bool linked=self->tab==234 && id>=220 && id<224 &&
+                std::find(self->selectedControls.begin(),self->selectedControls.end(),self->ctl->macroNames[id-220])!=self->selectedControls.end();
+            SetTextColor(dc,linked || id==235 || id==236 || id==250?graphics::accent:graphics::ink);
             return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
         }
         if (m==WM_DRAWITEM) {self->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
         if (m==WM_NOTIFY) {
             auto* nm=reinterpret_cast<NMHDR*>(l);
+            if (nm->idFrom==239 && nm->code==LVN_ITEMCHANGED && self->tab==234) {
+                self->readArgument();return TRUE;
+            }
             if (nm->code==NM_CUSTOMDRAW && (nm->idFrom==206 || (nm->idFrom>=216 && nm->idFrom<=219))) {
                 SetWindowLongPtrW(hwnd,DWLP_MSGRESULT,graphics::slider(*reinterpret_cast<NMCUSTOMDRAW*>(l)));return TRUE;
             }
@@ -261,6 +389,18 @@ class Editor final : public CPluginView {
             if (m==WM_COMMAND) {
                 int id=LOWORD(w);
 #ifdef SCFX_DIRECT
+                if (id==240 && HIWORD(w)==BN_CLICKED) {
+                    const int index=ListView_GetNextItem(GetDlgItem(hwnd,239),-1,LVNI_SELECTED);
+                    if (index>=0 && static_cast<size_t>(index)<self->rows.size()) {
+                        const auto found=std::find(self->helpClasses.begin(),self->helpClasses.end(),self->rows[index].scClass);
+                        if (found!=self->helpClasses.end()) {
+                            SendDlgItemMessageW(hwnd,237,CB_SETCURSEL,1+(found-self->helpClasses.begin()),0);
+                            self->readHelpPage();
+                        }
+                    }
+                    return TRUE;
+                }
+                if (id==237 && HIWORD(w)==CBN_SELCHANGE) {self->readHelpPage();return TRUE;}
                 if ((id==230 || id==233 || id==234) && HIWORD(w)==BN_CLICKED) {
                     self->page(id);return TRUE;
                 }
@@ -337,7 +477,7 @@ public:
         static const int anchor=0;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                            reinterpret_cast<LPCWSTR>(&anchor),&module);
-        INITCOMMONCONTROLSEX init{sizeof(init),ICC_BAR_CLASSES};InitCommonControlsEx(&init);
+        INITCOMMONCONTROLSEX init{sizeof(init),ICC_BAR_CLASSES|ICC_LISTVIEW_CLASSES};InitCommonControlsEx(&init);
         if (!CreateDialogParamW(module,MAKEINTRESOURCEW(101),static_cast<HWND>(parent),procedure,reinterpret_cast<LPARAM>(this))) return kResultFalse;
         RECT r{};GetWindowRect(panel,&r);rect={0,0,r.right-r.left,r.bottom-r.top};
         if (plugFrame) plugFrame->resizeView(this,&rect);
