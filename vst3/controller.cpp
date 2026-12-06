@@ -41,7 +41,28 @@ class Editor final : public CPluginView {
 #ifdef SCFX_DIRECT
     int tab=233;
     std::string displayedStatus;
-    std::array<std::string,4> units{};
+    MacroNames units{};
+    // Four slider rows (216-219, labels 220-223, values 224-227) show one page of the macro pool.
+    unsigned macroPage=0;
+    unsigned slotMacro(unsigned slot) const {return macroPage*kMacroSlots+slot;}
+    unsigned namedMacros() const {
+        unsigned n=0;
+        for (const auto& name:ctl->macroNames) if (!name.empty()) ++n;
+        return n;
+    }
+    unsigned macroPages() const {return std::max(1u,(namedMacros()+kMacroSlots-1)/kMacroSlots);}
+    void syncSliders() {
+        for (unsigned s=0;s<kMacroSlots;++s) {
+            const auto i=slotMacro(s);
+            if (i<kMacroCount)
+                SendDlgItemMessageW(panel,216+s,TBM_SETPOS,TRUE,static_cast<int>(100*ctl->getParamNormalized(i+1)+0.5));
+        }
+    }
+    void turnPage(int step) {
+        const int pages=static_cast<int>(macroPages());
+        macroPage=static_cast<unsigned>(((static_cast<int>(macroPage)+step)%pages+pages)%pages);
+        showMacros(); syncSliders();
+    }
     void checkAnnotations() {
         const auto& code=ctl->preset.code;
         try {
@@ -216,7 +237,7 @@ class Editor final : public CPluginView {
             "PREMIER EFFET\r\nChargez un preset puis cliquez sur Start SC. Modifiez la fonction sur plusieurs lignes, puis cliquez sur Évaluer le code. Dry/Wet dose le signal traité.\r\n\r\n"
             "EXPOSER UNE VARIABLE\r\nLPF.ar(input, 1800) contient une fréquence fixe. Remplacez la formule par :\r\n\r\n"
             "// @range coupure 100 12000\r\n{ |input, coupure| LPF.ar(input, coupure) }\r\n\r\n"
-            "Le curseur coupure et son automation vont de 100 à 12000 Hz. Jusqu’à quatre arguments après input peuvent être exposés.\r\n\r\n"
+            "Le curseur coupure et son automation vont de 100 à 12000 Hz. Jusqu’à seize arguments après input peuvent être exposés. Au-delà de quatre, les flèches sous les curseurs affichent les suivants.\r\n\r\n"
             "BORNER UN RÉSULTAT\r\nPour un délai : demande.clip(0.004, 0.010) garde le résultat entre 4 et 10 ms. Pour une division : // @range diviseur 1 4 exclut zéro.\r\n\r\n"
             "LIRE LA TOILE\r\nChaque axe représente un réglage, dont Dry/Wet. Centre = minimum, bord = maximum. Déplacez un curseur ou relisez une automation pour comparer leurs mouvements. Avec un ou deux axes, les points restent lisibles sur des anneaux.\r\n\r\n"
             "FICHE DSP\r\nLa liste Aide SC donne accès aux pages locales des classes de la formule. La fiche analyse le texte affiché. Une constante à exposer peut devenir un argument. Un temps maximal de délai ou une fenêtre de PitchShift reste fixé à la création. Les annotations SCMixer décrivent ses modèles de référence.\r\n\r\n"
@@ -230,31 +251,40 @@ class Editor final : public CPluginView {
             graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==209);
             return;
         }
-        std::array<std::wstring,5> labels{};
-        std::array<double,5> values{};
-        unsigned n=0;
-        for (unsigned i=0;i<4;++i) if (!ctl->macroNames[i].empty()) {
-            labels[n]=wide(ctl->macroNames[i]);values[n++]=ctl->getParamNormalized(i+1);
+        std::vector<std::wstring> labels;
+        std::vector<double> values;
+        for (unsigned i=0;i<kMacroCount;++i) if (!ctl->macroNames[i].empty()) {
+            labels.push_back(wide(ctl->macroNames[i]));values.push_back(ctl->getParamNormalized(i+1));
         }
-        labels[n]=L"Dry/Wet";values[n++]=ctl->getParamNormalized(kWet);
-        graphics::radar(d,labels,values,n);
+        labels.push_back(L"Dry/Wet");values.push_back(ctl->getParamNormalized(kWet));
+        graphics::radar(d,labels,values);
     }
     void showMacros() {
-        for (unsigned i=0;i<ctl->macroNames.size();++i) {
-            put(220+i,ctl->macroNames[i]);
-            const auto mode=ctl->macroNames[i].empty()?SW_HIDE:SW_SHOWNA;
+        const auto pages=macroPages();
+        if (macroPage>=pages) macroPage=pages-1;
+        for (unsigned s=0;s<kMacroSlots;++s) {
+            const auto i=slotMacro(s);
+            const std::string name=i<kMacroCount?ctl->macroNames[i]:std::string{};
+            put(220+s,name);
+            const auto mode=name.empty()?SW_HIDE:SW_SHOWNA;
             if (mode!=SW_HIDE) {
                 std::ostringstream limits;
                 limits.precision(4);
                 limits<<ctl->normalizedParamToPlain(i+1,ctl->getParamNormalized(i+1))<<"   ["
                       <<ctl->normalizedParamToPlain(i+1,0.)<<" .. "<<ctl->normalizedParamToPlain(i+1,1.)<<"]";
                 if (!units[i].empty() && units[i]!="?") limits<<" "<<units[i];
-                put(224+i,limits.str());
+                put(224+s,limits.str());
             }
-            ShowWindow(GetDlgItem(panel,224+i),mode);
-            ShowWindow(GetDlgItem(panel,220+i),mode);
-            ShowWindow(GetDlgItem(panel,216+i),mode);
+            ShowWindow(GetDlgItem(panel,224+s),mode);
+            ShowWindow(GetDlgItem(panel,220+s),mode);
+            ShowWindow(GetDlgItem(panel,216+s),mode);
         }
+        const auto pager=pages>1?SW_SHOWNA:SW_HIDE;
+        if (pages>1) {
+            const auto first=macroPage*kMacroSlots+1, last=std::min(first+kMacroSlots-1,namedMacros());
+            put(254,"Curseurs "+std::to_string(first)+"–"+std::to_string(last)+" sur "+std::to_string(namedMacros()));
+        }
+        for (auto id:{252,253,254}) ShowWindow(GetDlgItem(panel,id),pager);
         InvalidateRect(GetDlgItem(panel,231),nullptr,FALSE);
     }
 #endif
@@ -394,8 +424,9 @@ class Editor final : public CPluginView {
             const int id=GetDlgCtrlID(reinterpret_cast<HWND>(l));
             const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232 || id==211;
             SetBkColor(dc,field?graphics::surface:graphics::background);
-            const bool linked=self->tab==234 && id>=220 && id<224 &&
-                std::find(self->selectedControls.begin(),self->selectedControls.end(),self->ctl->macroNames[id-220])!=self->selectedControls.end();
+            const auto macro=id>=220 && id<224?self->slotMacro(id-220):kMacroCount;
+            const bool linked=self->tab==234 && macro<kMacroCount &&
+                std::find(self->selectedControls.begin(),self->selectedControls.end(),self->ctl->macroNames[macro])!=self->selectedControls.end();
             SetTextColor(dc,linked || id==235 || id==236 || id==250?graphics::accent:graphics::ink);
             return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
         }
@@ -427,6 +458,9 @@ class Editor final : public CPluginView {
                     return TRUE;
                 }
                 if (id==237 && HIWORD(w)==CBN_SELCHANGE) {self->readHelpPage();return TRUE;}
+                if ((id==252 || id==253) && HIWORD(w)==BN_CLICKED) {
+                    self->turnPage(id==252?-1:1);return TRUE;
+                }
                 if ((id==230 || id==233 || id==234) && HIWORD(w)==BN_CLICKED) {
                     self->page(id);return TRUE;
                 }
@@ -454,7 +488,11 @@ class Editor final : public CPluginView {
                 ParamID parameter=kWet;
 #ifdef SCFX_DIRECT
                 const int id=GetDlgCtrlID(slider);
-                if (id>=216 && id<=219) parameter=id-215;
+                if (id>=216 && id<=219) {
+                    const auto macro=self->slotMacro(id-216);
+                    if (macro>=kMacroCount) return FALSE;
+                    parameter=macro+1;
+                }
 #endif
                 auto value=SendMessageW(slider,TBM_GETPOS,0,0)/100.;
                 self->ctl->beginEdit(parameter);self->ctl->setParamNormalized(parameter,value);
@@ -483,8 +521,7 @@ class Editor final : public CPluginView {
                     self->displayedStatus=status;
                 }
                 self->showMacros();
-                for (unsigned i=0;i<4;++i)
-                    SendDlgItemMessageW(hwnd,216+i,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(i+1)+0.5));
+                self->syncSliders();
 #else
                 self->put(211,self->ctl->status);
 #endif
@@ -547,8 +584,12 @@ tresult PLUGIN_API Controller::initialize(FUnknown* host) {
     if (result==kResultOk) parameters.addParameter(STR16("Dry/Wet"),nullptr,0,1.,ParameterInfo::kCanAutomate,kWet);
 #ifdef SCFX_DIRECT
     if (result==kResultOk) {
-        const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
-        for (unsigned i=0;i<4;++i) parameters.addParameter(new RangeParameter(names[i],i+1,nullptr,0.,1.,0.,0,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly));
+        // IDs 1-4 keep their meaning, so automation in older projects still targets the same arguments.
+        for (unsigned i=0;i<kMacroCount;++i) {
+            String128 title{};
+            UString(title,128).fromAscii(("Macro "+std::to_string(i+1)).c_str());
+            parameters.addParameter(new RangeParameter(title,i+1,nullptr,0.,1.,0.,0,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly));
+        }
     }
 #endif
     return result;

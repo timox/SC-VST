@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include "Macros.h"
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
@@ -11,7 +13,7 @@ struct Preset {
     std::string code = "{ |input| DelayN.ar(input, 0.25, [0.12, 0.185]) * 0.7 }";
     std::string notes;
     bool automatic = false;
-    std::array<float,4> macros{};
+    std::array<float,kMacroCount> macros{};
     float wet = 1.f;
     static constexpr size_t limit = 131072;
     std::string encode() const {
@@ -23,9 +25,16 @@ struct Preset {
             bytes.append(reinterpret_cast<const char*>(&length), sizeof length);
             bytes += *field;
         }
-        if (macros!=std::array<float,4>{}) {
-            bytes+="MAC1";
+        // MAC1 keeps presets that only use the first four macros readable by older releases.
+        const auto used=[&](auto first){return std::any_of(first,macros.end(),[](float v){return v!=0.f;});};
+        if (used(macros.begin()+kLegacyMacroCount)) {
+            bytes+="MAC2";
+            const uint32_t count=kMacroCount;
+            bytes.append(reinterpret_cast<const char*>(&count),sizeof count);
             bytes.append(reinterpret_cast<const char*>(macros.data()),sizeof macros);
+        } else if (used(macros.begin())) {
+            bytes+="MAC1";
+            bytes.append(reinterpret_cast<const char*>(macros.data()),kLegacyMacroCount*sizeof(float));
         }
         return bytes;
     }
@@ -47,9 +56,24 @@ struct Preset {
             if (field->find('\0')!=std::string::npos) return false;
         }
         if (!bytes.empty()) {
-            if (bytes.size()!=4+sizeof macros || bytes.substr(0,4)!="MAC1") return false;
-            std::memcpy(p.macros.data(),bytes.data()+4,sizeof macros);
-            for (float v:p.macros) if (!(v>=0 && v<=1)) return false;
+            if (bytes.size()<4) return false;
+            const auto tag=bytes.substr(0,4);
+            bytes.remove_prefix(4);
+            uint32_t count=0;
+            if (tag=="MAC1") count=kLegacyMacroCount;
+            else if (tag=="MAC2" && bytes.size()>=4) {
+                std::memcpy(&count,bytes.data(),4);
+                bytes.remove_prefix(4);
+                if (!count || count>4096) return false;
+            } else return false;
+            if (bytes.size()!=count*sizeof(float)) return false;
+            // A future, larger pool loses only the macros this build cannot expose.
+            for (uint32_t i=0;i<count;++i) {
+                float v;
+                std::memcpy(&v,bytes.data()+i*sizeof(float),sizeof v);
+                if (!(v>=0 && v<=1)) return false;
+                if (i<kMacroCount) p.macros[i]=v;
+            }
         }
         *this=std::move(p);
         return true;

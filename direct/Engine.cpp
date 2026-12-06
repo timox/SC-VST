@@ -49,7 +49,7 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
     Group_AddTail(world->mTopGroup, &graph->mNode);
 }
 
-void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,4>& macros) noexcept {
+void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros) noexcept {
     const auto start=std::chrono::steady_clock::now();
     for (size_t i=0;i<ranges.size();++i) {
         const double t=std::clamp(macros[i],0.f,1.f);

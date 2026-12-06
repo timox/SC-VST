@@ -215,6 +215,18 @@ int wmain(int argc,wchar_t** argv) {
     GetDlgItemTextW(dlg,222,label,64);
     if (std::wstring(label)!=L"" || controller->normalizedParamToPlain(2,0.5)!=6050 || controller->getParameterInfo(3,info)!=kResultOk ||
         !(info.flags&ParameterInfo::kIsHidden)) return 11;
+    // Six arguments: the pager appears and its second page shows the fifth and sixth sliders.
+    SetDlgItemTextW(dlg,204,L"// @range f 2 3\r\n{ |input, a, b, c, d, e, f| input * a }");
+    SendDlgItemMessageW(dlg,209,BM_CLICK,0,0);
+    if (!(GetWindowLongPtrW(GetDlgItem(dlg,254),GWL_STYLE)&WS_VISIBLE)) return 19;
+    SendDlgItemMessageW(dlg,253,BM_CLICK,0,0);
+    GetDlgItemTextW(dlg,221,label,64);
+    if (std::wstring(label)!=L"f" || (GetWindowLongPtrW(GetDlgItem(dlg,218),GWL_STYLE)&WS_VISIBLE) ||
+        controller->getParameterInfo(6,info)!=kResultOk || std::u16string(info.title)!=u"f" ||
+        controller->normalizedParamToPlain(6,0.5)!=2.5) return 19;
+    SendDlgItemMessageW(dlg,253,BM_CLICK,0,0);
+    GetDlgItemTextW(dlg,220,label,64);
+    if (std::wstring(label)!=L"a") return 19;
     SetDlgItemTextW(dlg,204,L"{ |input| LPF.ar(input, 1800) }");
     SendDlgItemMessageW(dlg,234,BM_CLICK,0,0);
     wchar_t sheet[4096]{};

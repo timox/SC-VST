@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace timox::scfx::graphics {
 constexpr COLORREF background=RGB(20,25,32), surface=RGB(30,38,47), field=RGB(39,49,60),
@@ -23,8 +24,10 @@ inline void button(const DRAWITEMSTRUCT& d,bool selected) {
     if (d.itemState&ODS_FOCUS) {InflateRect(&rect,-3,-3);DrawFocusRect(dc,&rect);}
     RestoreDC(dc,saved);
 }
-inline void radar(const DRAWITEMSTRUCT& d,const std::array<std::wstring,5>& labels,
-                  const std::array<double,5>& values,unsigned count) {
+inline void radar(const DRAWITEMSTRUCT& d,const std::vector<std::wstring>& labels,
+                  const std::vector<double>& values) {
+    const auto count=static_cast<unsigned>(std::min(labels.size(),values.size()));
+    if (!count) return;
     const auto dc=d.hDC; const int saved=SaveDC(dc);
     const auto rect=d.rcItem;
     fill(dc,rect,surface);
@@ -38,13 +41,13 @@ inline void radar(const DRAWITEMSTRUCT& d,const std::array<std::wstring,5>& labe
     };
     SelectObject(dc,GetStockObject(DC_PEN));SelectObject(dc,GetStockObject(NULL_BRUSH));
     SetDCPenColor(dc,grid);
-    std::array<POINT,5> pts{};
+    std::vector<POINT> pts(count);
     for (int ring=1;ring<=4;++ring) {
         const int distance=radius*ring/4;
         if (count<3) Ellipse(dc,cx-distance,cy-distance,cx+distance,cy+distance);
         else {
             for(unsigned i=0;i<count;++i) pts[i]=point(i,distance);
-            Polygon(dc,pts.data(),count);
+            Polygon(dc,pts.data(),static_cast<int>(count));
         }
     }
     for(unsigned i=0;i<count;++i) {
@@ -54,7 +57,7 @@ inline void radar(const DRAWITEMSTRUCT& d,const std::array<std::wstring,5>& labe
     }
     SetDCPenColor(dc,accent);SelectObject(dc,GetStockObject(DC_BRUSH));
     SetDCBrushColor(dc,RGB(34,90,85));
-    if (count>=3) Polygon(dc,pts.data(),count);
+    if (count>=3) Polygon(dc,pts.data(),static_cast<int>(count));
     else for(unsigned i=0;i<count;++i) {MoveToEx(dc,cx,cy,nullptr);LineTo(dc,pts[i].x,pts[i].y);}
     SetDCBrushColor(dc,accent);SetBkMode(dc,TRANSPARENT);SetTextColor(dc,ink);
     for(unsigned i=0;i<count;++i) {

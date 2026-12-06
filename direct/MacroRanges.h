@@ -1,4 +1,5 @@
 #pragma once
+#include "../dsp/Macros.h"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -10,9 +11,12 @@
 #include <string_view>
 
 namespace timox::scfx {
+using MacroNames=std::array<std::string,kMacroCount>;
 // Inspect only the outer function declaration. Reading a project must never execute its SC code.
-inline std::array<std::string,4> argumentLabels(std::string_view code) {
-    std::array<std::string,4> names{};
+// Arguments beyond the pool are still parsed so that overflow can be reported instead of truncated.
+inline MacroNames argumentLabels(std::string_view code,bool* overflow=nullptr) {
+    MacroNames names{};
+    if (overflow) *overflow=false;
     size_t pos=0;
     auto skip=[&] {
         while (pos<code.size()) {
@@ -34,12 +38,13 @@ inline std::array<std::string,4> argumentLabels(std::string_view code) {
     else if (code.substr(pos,3)=="arg" && pos+3<code.size() &&
              std::isspace(static_cast<unsigned char>(code[pos+3]))) pos+=3;
     else return {};
-    for (unsigned index=0; index<=names.size(); ++index) {
+    for (unsigned index=0;; ++index) {
         skip();
         const auto start=pos;
         if (pos>=code.size() || !std::isalpha(static_cast<unsigned char>(code[pos]))) return {};
         while (pos<code.size() && (std::isalnum(static_cast<unsigned char>(code[pos])) || code[pos]=='_')) ++pos;
-        if (index) names[index-1]=std::string(code.substr(start,pos-start));
+        if (index && index<=names.size()) names[index-1]=std::string(code.substr(start,pos-start));
+        else if (index && overflow) *overflow=true;
         skip();
         if (pos<code.size() && code[pos]=='=') {
             int depth=0;
@@ -62,10 +67,14 @@ inline std::array<std::string,4> argumentLabels(std::string_view code) {
     return names;
 }
 
-using MacroRanges=std::array<std::array<float,2>,4>;
-inline MacroRanges macroRanges(const std::string& code,const std::array<std::string,4>& names) {
+using MacroRanges=std::array<std::array<float,2>,kMacroCount>;
+inline MacroRanges macroRanges(const std::string& code,const MacroNames& names) {
+    bool overflow=false;
+    argumentLabels(code,&overflow);
+    if (overflow)
+        throw std::invalid_argument("Trop d'arguments : "+std::to_string(kMacroCount)+" au maximum après input.");
     MacroRanges ranges{};
-    std::array<bool,4> specified{};
+    std::array<bool,kMacroCount> specified{};
     for (auto& range:ranges) range={0.f,1.f};
     std::istringstream lines(code);
     std::string line;

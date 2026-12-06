@@ -110,7 +110,7 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
     auto exe=sc/L"sclang.exe";
     auto quote=[](const fs::path& path){return L"\""+path.wstring()+L"\"";};
     std::wstring cmd=quote(exe)+L" -D -u 0 -a --include-path "+quote(sc/L"SCClassLibrary")+
-        L" --include-path "+quote(bundle/L"SystemOverwrites")+L" "+quote(bundle/L"compile.scd")+L" "+quote(work.path);
+        L" --include-path "+quote(bundle/L"SystemOverwrites")+L" "+quote(bundle/L"compile.scd")+L" "+quote(work.path)+L" "+std::to_wstring(kMacroCount);
     PROCESS_INFORMATION process{};
     {
         CompilerStreams streams(work.path/L"sclang.log");
@@ -142,7 +142,7 @@ struct Runtime::Impl {
     std::atomic<bool> cancel{false};
     std::atomic<Engine*> graph{nullptr};
     std::atomic<unsigned> readers{0};
-    std::array<std::atomic<float>,4> macros{{0.f,0.f,0.f,0.f}};
+    std::array<std::atomic<float>,kMacroCount> macros{};
     std::atomic<float> wet{1};
     std::string code, message="";
     unsigned long long revision=0;
@@ -208,8 +208,12 @@ std::string Runtime::status() const {
     return (graph?graph->meter():"CPU DSP  —     /     0 UGens")+"\n"+
         (graph?"SC actif · effet en cours":impl_->sessionOpen?"SC en attente · aucun effet actif":"SC arrêté")+"\n"+impl_->message;
 }
-void Runtime::setMacro(unsigned index,float value) noexcept { impl_->macros[index].store(value,std::memory_order_relaxed); }
-float Runtime::macro(unsigned index) const noexcept { return impl_->macros[index].load(std::memory_order_relaxed); }
+void Runtime::setMacro(unsigned index,float value) noexcept {
+    if (index<kMacroCount) impl_->macros[index].store(value,std::memory_order_relaxed);
+}
+float Runtime::macro(unsigned index) const noexcept {
+    return index<kMacroCount?impl_->macros[index].load(std::memory_order_relaxed):0.f;
+}
 void Runtime::setMix(float mix) noexcept {
     if (std::isfinite(mix)) impl_->wet.store(std::clamp(mix,0.f,1.f));
 }
@@ -218,7 +222,9 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
     ++impl_->readers;
     auto* graph=impl_->graph.load();
     if (graph) {
-        graph->process(input,output,frames,impl_->wet.load(),{macro(0),macro(1),macro(2),macro(3)});
+        std::array<float,kMacroCount> macros;
+        for (unsigned i=0;i<kMacroCount;++i) macros[i]=macro(i);
+        graph->process(input,output,frames,impl_->wet.load(),macros);
         impl_->wasProcessing=true;
     }
     else {
