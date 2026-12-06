@@ -292,7 +292,7 @@ class Editor final : public CPluginView {
         for (int i=0;i<2;++i) {
             keys[i]={"-"};
             SendDlgItemMessageW(panel,213+i,CB_RESETCONTENT,0,0);
-            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Sortie de la piste":L"Entrée de la piste"));
+            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Aucun envoi":L"Aucun retour (son de la piste)"));
         }
         std::istringstream lines(shownPorts);
         std::string line;
@@ -326,7 +326,7 @@ class Editor final : public CPluginView {
     }
     void action(int id) {
 #ifndef SCFX_DIRECT
-        if (id==212) {ctl->sendMessageID("chain-start"); return;}
+        if (id==260) {ctl->sendMessageID("measure"); return;}
         if (id==215) {
             for (int i=0;i<2;++i) {
                 auto selected=SendDlgItemMessageW(panel,213+i,CB_GETCURSEL,0,0);
@@ -380,8 +380,9 @@ class Editor final : public CPluginView {
 #ifdef SCFX_DIRECT
             self->style();
 #endif
+#ifdef SCFX_DIRECT
             self->list();
-#ifndef SCFX_DIRECT
+#else
             self->refreshPorts();
 #endif
             SetTimer(hwnd,1,700,nullptr); return TRUE;
@@ -432,6 +433,7 @@ class Editor final : public CPluginView {
                 }
 #endif
 #ifndef SCFX_DIRECT
+                if (id==260 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;
                     auto selected=SendDlgItemMessageW(hwnd,id,CB_GETCURSEL,0,0);
@@ -582,6 +584,11 @@ tresult PLUGIN_API Controller::notify(IMessage* msg) {
 }
 #else
 tresult PLUGIN_API Controller::notify(IMessage* msg) {
+    // A new latency measurement: the host re-reads getLatencySamples and realigns the track.
+    if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"latency-changed")) {
+        if (componentHandler) componentHandler->restartComponent(kLatencyChanged);
+        return kResultOk;
+    }
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"route-ports")) {
         const void* data=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("ports",data,size)!=kResultOk || !data || !size) return kResultFalse;
@@ -589,6 +596,41 @@ tresult PLUGIN_API Controller::notify(IMessage* msg) {
         return kResultOk;
     }
     return EditController::notify(msg);
+}
+// "<host> · <track>", e.g. "Renoise · Basse"; the host name alone when the track has none.
+tresult PLUGIN_API Controller::setChannelContextInfos(IAttributeList* list) {
+    if (!list) return kInvalidArgument;
+    auto narrow=[](const TChar* text) {
+        std::u16string w(reinterpret_cast<const char16_t*>(text));
+        std::wstring wide(w.begin(),w.end());
+        auto size=WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),nullptr,0,nullptr,nullptr);
+        std::string out(size,'\0');
+        if (size) WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),out.data(),size,nullptr,nullptr);
+        return out;
+    };
+    String128 track{};
+    const bool named=list->getString(ChannelContext::kChannelNameKey,track,sizeof(track))==kResultOk && track[0];
+    std::string host;
+    FUnknownPtr<IHostApplication> app(hostContext);
+    String128 hostName{};
+    if (app && app->getName(hostName)==kResultOk) host=narrow(hostName);
+    const auto name=named?narrow(track):std::string{};
+    label=host.empty()?name:name.empty()?host:host+" · "+name;
+    sendLabel();
+    return kResultOk;
+}
+tresult PLUGIN_API Controller::connect(IConnectionPoint* other) {
+    const auto result=EditController::connect(other);
+    if (result==kResultOk) sendLabel();
+    return result;
+}
+void Controller::sendLabel() {
+    if (label.empty()) return;
+    auto msg=owned(allocateMessage());
+    if (!msg) return;
+    msg->setMessageID("label");
+    msg->getAttributes()->setBinary("text",label.data(),static_cast<uint32>(label.size()));
+    sendMessage(msg);
 }
 void Controller::applyRoutes() {
     auto msg=owned(allocateMessage());

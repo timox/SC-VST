@@ -1,0 +1,213 @@
+#pragma once
+// TimoxVasio control API client used by the relay: REST state and instance claims, WebSocket
+// configuration transactions, and the persistent connection that keeps this client's port names
+// published (client.routing.publish). Portable: also built by the Linux tests against a fake engine.
+#include "../third_party/httplib/httplib.h"
+#include "routing.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <map>
+#include <mutex>
+#include <random>
+#include <thread>
+
+namespace timox::relay {
+
+struct HttpStatus : std::runtime_error {
+    int status;
+    HttpStatus(int code, const std::string& what) : std::runtime_error(what), status(code) {}
+};
+
+inline std::string requestId() {
+    static std::mutex lock;
+    static std::mt19937_64 random{std::random_device{}()};
+    std::lock_guard<std::mutex> guard(lock);
+    char text[40];
+    std::snprintf(text, sizeof text, "%016llx%016llx",
+        static_cast<unsigned long long>(random()), static_cast<unsigned long long>(random()));
+    return text;
+}
+
+class Api {
+public:
+    explicit Api(int port = 52525, std::string host = "127.0.0.1") : port_(port), host_(std::move(host)) {}
+    int port() const { return port_; }
+    const std::string& host() const { return host_; }
+    std::string websocketUrl() const { return "ws://" + host_ + ":" + std::to_string(port_) + "/api/v1/ws"; }
+
+    json state() const {
+        httplib::Client client(host_, port_);
+        timeouts(client);
+        auto res = client.Get("/api/v1/state");
+        if (!res) throw std::runtime_error("TimoxVasio API unavailable: " + httplib::to_string(res.error()));
+        if (res->status != 200) throw HttpStatus(res->status, "TimoxVasio state: HTTP " + std::to_string(res->status));
+        return json::parse(res->body);
+    }
+    void putInstance(const json& body) const {
+        httplib::Client client(host_, port_);
+        timeouts(client);
+        auto res = client.Put("/api/v1/application-instances", body.dump(), "application/json");
+        if (!res) throw std::runtime_error("TimoxVasio API unavailable: " + httplib::to_string(res.error()));
+        if (res->status < 200 || res->status >= 300)
+            throw HttpStatus(res->status, "TimoxVasio instance claim: HTTP " + std::to_string(res->status) + " " + res->body);
+    }
+    // One command on a short-lived connection; events sent before the reply are skipped.
+    void apply(const json& payload) const { command("configuration.apply", payload); }
+    json command(const std::string& name, const json& payload) const {
+        httplib::ws::WebSocketClient ws(websocketUrl(), {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
+        ws.set_connection_timeout(8);
+        ws.set_read_timeout(1);
+        ws.set_write_timeout(8);
+        if (!ws.connect()) throw std::runtime_error("TimoxVasio WebSocket unavailable.");
+        const auto id = requestId();
+        if (!ws.send(json{{"id", id}, {"command", name}, {"payload", payload}}.dump()))
+            throw std::runtime_error("TimoxVasio WebSocket send failed.");
+        const auto reply = awaitReply(ws, id, std::chrono::steady_clock::now() + std::chrono::seconds(8));
+        ws.close();
+        return reply;
+    }
+    // Reads until the reply carrying `id`; throws "<code>: <message>" when the engine refuses.
+    static json awaitReply(httplib::ws::WebSocketClient& ws, const std::string& id,
+                           std::chrono::steady_clock::time_point deadline) {
+        for (;;) {
+            std::string message;
+            const auto r = ws.read(message);
+            if (r == httplib::ws::Timeout) {
+                if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("TimoxVasio command timed out.");
+                continue;
+            }
+            if (r != httplib::ws::Text || message.size() > 4194304)
+                throw std::runtime_error("TimoxVasio connection closed or response too large.");
+            const auto reply = json::parse(message, nullptr, false);
+            if (reply.is_discarded() || field(reply, "id") != id) continue;
+            if (!reply.value("success", false)) {
+                const auto& error = reply.contains("error") ? reply["error"] : json::object();
+                throw std::runtime_error(field(error, "code") + ": " + field(error, "message"));
+            }
+            return reply;
+        }
+    }
+
+private:
+    int port_;
+    std::string host_;
+    static void timeouts(httplib::Client& client) {
+        client.set_connection_timeout(3);
+        client.set_read_timeout(3);
+        client.set_write_timeout(3);
+    }
+};
+
+// Publication of a client's ports, keyed by clientId. The engine drops a client's names when the
+// connection that published them closes, so one connection stays open for the relay's lifetime.
+// A background thread drains the engine's event stream (meters every 100 ms), reconnects when the
+// connection drops and republishes everything with a higher revision.
+class Publisher {
+public:
+    explicit Publisher(const Api& api) : api_(api), worker_([this] { run(); }) {}
+    ~Publisher() {
+        { std::lock_guard<std::mutex> lock(mutex_); stopping_ = true; }
+        changed_.notify_all();
+        worker_.join();
+    }
+    Publisher(const Publisher&) = delete;
+    Publisher& operator=(const Publisher&) = delete;
+
+    // Report without revision; the publisher numbers it. An identical report is not resent.
+    void set(const std::string& clientId, json report) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        auto& slot = desired_[clientId];
+        if (slot == report) return;
+        slot = std::move(report);
+        dirty_ = true; synced_ = false;
+        changed_.notify_all();
+    }
+    void remove(const std::string& clientId) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (desired_.erase(clientId)) { dirty_ = true; synced_ = false; reconnect_ = true; changed_.notify_all(); }
+    }
+    std::string error() const { std::lock_guard<std::mutex> lock(mutex_); return error_; }
+    // Count of accepted publications, for tests and diagnostics.
+    unsigned long long accepted() const { return accepted_.load(); }
+    // Wait until every desired report has been accepted on the current connection.
+    bool waitPublished(std::chrono::milliseconds timeout) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        return published_.wait_for(lock, timeout, [this] { return synced_ && connected_; });
+    }
+
+private:
+    const Api& api_;
+    mutable std::mutex mutex_;
+    std::condition_variable changed_, published_;
+    std::map<std::string, json> desired_;
+    bool dirty_ = false, synced_ = false, reconnect_ = false, stopping_ = false, connected_ = false;
+    std::string error_;
+    std::uint64_t revision_ = 0;
+    std::atomic<unsigned long long> accepted_{0};
+    std::thread worker_;
+
+    void run() {
+        while (true) {
+            {
+                std::unique_lock<std::mutex> lock(mutex_);
+                changed_.wait(lock, [this] { return stopping_ || !desired_.empty(); });
+                if (stopping_) return;
+                reconnect_ = false;
+                dirty_ = true; synced_ = false;     // a new connection starts with nothing published
+            }
+            try {
+                httplib::ws::WebSocketClient ws(api_.websocketUrl(), {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
+                ws.set_connection_timeout(3);
+                ws.set_read_timeout(0, 100000);
+                ws.set_write_timeout(3);
+                if (!ws.connect()) throw std::runtime_error("TimoxVasio WebSocket unavailable.");
+                { std::lock_guard<std::mutex> lock(mutex_); connected_ = true; }
+                serve(ws);
+                ws.close();
+            } catch (const std::exception& e) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                error_ = e.what();
+            }
+            std::unique_lock<std::mutex> lock(mutex_);
+            connected_ = false; synced_ = false;
+            if (stopping_) return;
+            if (!reconnect_) changed_.wait_for(lock, std::chrono::seconds(1), [this] { return stopping_; });
+        }
+    }
+    // Publish pending reports, then drain events until something changes or the link fails.
+    void serve(httplib::ws::WebSocketClient& ws) {
+        std::map<std::string, json> sent;
+        while (true) {
+            std::map<std::string, json> pending;
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (stopping_ || reconnect_) return;
+                if (dirty_) {
+                    for (const auto& [id, report] : desired_) if (sent[id] != report) pending[id] = report;
+                    dirty_ = false;
+                }
+            }
+            for (const auto& [id, report] : pending) {
+                json payload = report;
+                payload["clientId"] = id;
+                payload["revision"] = ++revision_;
+                const auto request = requestId();
+                if (!ws.send(json{{"id", request}, {"command", "client.routing.publish"}, {"payload", payload}}.dump()))
+                    throw std::runtime_error("TimoxVasio WebSocket send failed.");
+                Api::awaitReply(ws, request, std::chrono::steady_clock::now() + std::chrono::seconds(5));
+                sent[id] = report;
+                ++accepted_;
+            }
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                if (!dirty_ && !synced_) { synced_ = true; error_.clear(); published_.notify_all(); }
+            }
+            std::string message;
+            const auto r = ws.read(message);
+            if (r == httplib::ws::Fail) throw std::runtime_error("TimoxVasio connection closed.");
+        }
+    }
+};
+}

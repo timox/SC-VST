@@ -19,6 +19,13 @@ public:
     void stop();
     void evaluate(const std::string& code);
     std::string status() const;
+#ifndef SCFX_DIRECT
+    // Name under which this instance presents its ports in TimoxVasio (host and track name).
+    void setLabel(const std::string& label);
+    // Round trip through whatever is wired to the track's send and return, in frames.
+    void measureLatency();
+    long takeLatency();   // new measurement once, or -1
+#endif
 #ifdef SCFX_DIRECT
     void setMacro(unsigned index,float value) noexcept;
     float macro(unsigned index) const noexcept;
