@@ -1,18 +1,19 @@
 # SC-VST
 
-Deux effets stéréo VST3 pour Windows x64. Ils diffèrent par l’endroit où le son est traité : **Direct** calcule une fonction SuperCollider dans le plug-in ; **TimoxVasio SC FX** ne calcule rien et relie la piste à [TimoxVasio](https://github.com/timox/TimoxVasio), qui la câble vers un autre logiciel.
+Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction SuperCollider dans le plug-in, avec le même moteur et le même éditeur. Ils diffèrent par la source et la destination du son : **Direct** traite la piste ; **TimoxVasio SC FX** peut aussi prendre sa source (IN) ou envoyer son résultat (OUT) vers un autre logiciel par [TimoxVasio](https://github.com/timox/TimoxVasio). TimoxVasio SC FX sert de démonstration du principe d’un client TimoxVasio.
 
 | Usage | Plug-in |
 |---|---|
 | Écrire et régler un effet SuperCollider sur la piste | **Direct** |
-| Faire traiter la piste par un autre logiciel (SuperCollider externe, Ableton, Reaper…) et récupérer le résultat | **TimoxVasio SC FX** |
-| Envoyer la piste vers un autre logiciel, ou écouter une autre application sur la piste | **TimoxVasio SC FX** |
+| Traiter avec SuperCollider le son d’un autre logiciel ou d’une entrée de la carte son | **TimoxVasio SC FX** (IN = port TimoxVasio) |
+| Envoyer le résultat vers un autre logiciel ou une sortie de la carte son | **TimoxVasio SC FX** (OUT = port TimoxVasio) |
+| Utiliser une piste Renoise comme piste de routage entre logiciels, avec traitement SuperCollider | **TimoxVasio SC FX** (IN et OUT = ports) |
 | Mesurer la latence d’un aller-retour par TimoxVasio | **TimoxVasio SC FX** |
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
 | **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.4/Timox-SC-FX-Direct-1.1.4-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
-| **TimoxVasio SC FX** | Moteur TimoxVasio 1.3.2 actif, à la fréquence du projet. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
+| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.2 actif à la fréquence du projet. | [Télécharger TimoxVasio SC FX (.zip)](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
 
@@ -47,23 +48,24 @@ L’éditeur sombre affiche la toile des réglages, la charge CPU du FX et son n
 
 Pour installer les exemples depuis les sources, exécutez `python install-examples.py` à la racine du dépôt. Le script ajoute les fichiers manquants. [Parcourir les exemples Direct](examples/direct)
 
-## La piste comme client TimoxVasio
+## TimoxVasio SC FX : IN et OUT
 
-![TimoxVasio SC FX : la piste est envoyée par TimoxVasio vers un autre logiciel, puis revient par le même chemin.](docs/images/schema-usage-timoxvasio.png)
+![TimoxVasio SC FX : la fonction SuperCollider prend sa source (IN) et envoie son résultat (OUT) soit sur la piste, soit vers un port TimoxVasio.](docs/images/schema-usage-timoxvasio.png)
 
-Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client à part, nommé d’après l’hôte et la piste (« Renoise · Basse »), avec un envoi (sorties 1/2) et un retour (entrées 1/2). Le traitement se trouve ailleurs : SuperCollider, une piste d’Ableton ou de Reaper, un autre logiciel ou une sortie physique, câblés dans le patchbay de TimoxVasio.
+L’éditeur est celui de Direct (fonction, curseurs nommés, `@range`, presets, Fiche DSP, Start SC, Évaluer le code). Le cadre **TimoxVasio** en dessous choisit d’où vient le son traité et où va le résultat :
 
-Les sélecteurs **IN** et **OUT** de l’éditeur sont un raccourci pour poser ces câbles sans quitter l’hôte : choisissez-les, puis **Appliquer les ports**. **Retirer les câbles** enlève ceux de l’instance ; le client reste visible.
-
-| Trajet | IN (retour dans la piste) | OUT (envoi de la piste) |
+| IN (source de la fonction) | OUT (destination du résultat) | Effet |
 |---|---|---|
-| Insert externe (traitement par un autre logiciel) | Sortie de l’autre logiciel | Entrée de l’autre logiciel |
-| Écouter une application sur la piste | Sortie de l’application | Aucun envoi |
-| Envoyer la piste vers un autre logiciel | Aucun retour | Entrée de l’autre logiciel |
+| Piste | Piste | comme Direct |
+| Port TimoxVasio | Piste | le son d’un autre logiciel est traité et arrive sur la piste |
+| Piste | Port TimoxVasio | la piste est traitée et envoyée vers un autre logiciel ; la piste devient muette |
+| Port TimoxVasio | Port TimoxVasio | piste de routage : un logiciel vers un autre, traité par SuperCollider ; la piste est muette |
 
-Un câble tracé dans le patchbay compte autant qu’un câble posé depuis l’éditeur : dès qu’une route active touche l’envoi ou le retour du client, l’effet ouvre l’échange audio correspondant. **Dry/Wet** mélange le son de la piste et le retour. Sans retour câblé, la piste garde son son. La ligne d’état indique le nom publié et l’état de l’envoi et du retour.
+Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
 
-**Mesurer la latence** envoie un signal de test de 31 échantillons et reconnaît sa signature au retour. Un traitement qui déforme fortement cette signature peut empêcher la mesure. L’envoi et le retour doivent être câblés, et l’impulsion s’entend au bout de la chaîne ; pendant la mesure, la piste reste sèche. La latence trouvée est annoncée à l’hôte, qui recale la piste, et elle est enregistrée avec le projet. Une nouvelle mesure la remplace. Cette mesure concerne seulement **TimoxVasio SC FX** : **Direct** n’utilise pas TimoxVasio et annonce sa latence fixe.
+Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+
+**Mesurer la latence** envoie un signal de test de 31 échantillons sur OUT et reconnaît sa signature sur IN, inversion de polarité comprise. Il faut donc que IN et OUT soient des ports et que le son revienne de OUT vers IN (par exemple OUT vers un autre logiciel, et IN depuis sa sortie). Un traitement qui déforme fortement cette signature peut empêcher la mesure, et le signal s’entend au bout de la chaîne. Le résultat est affiché ; la latence annoncée à l’hôte reste celle du moteur SuperCollider, comme pour Direct.
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 
@@ -96,7 +98,7 @@ Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Progra
 
 ### Client TimoxVasio de chaque instance
 
-Pourquoi un relais : TimoxVasio reconnaît ses clients par processus, alors qu’un plug-in vit dans le processus de l’hôte. Sans processus propre, toutes les pistes se confondraient avec Renoise. Chaque instance de **TimoxVasio SC FX** lance donc un petit processus, `scfx-relay.exe`, qui la représente auprès de TimoxVasio. Il ne traite pas le son et ignore ce qui se trouve au bout des câbles ; d’où le terme de client agnostique. **Direct** n’en a pas besoin, puisqu’il ne passe pas par TimoxVasio.
+Pourquoi un relais : TimoxVasio reconnaît ses clients par processus, alors qu’un plug-in vit dans le processus de l’hôte. Sans processus propre, toutes les pistes se confondraient avec Renoise. Chaque instance de **TimoxVasio SC FX** lance donc un petit processus, `scfx-relay.exe`, qui la représente auprès de TimoxVasio et demande les routes IN et OUT choisies dans l’éditeur. Il ne traite pas le son et ignore ce qui se trouve au bout des câbles : c’est l’implémentation générique d’un client TimoxVasio, ici utilisée par un plug-in SuperCollider. **Direct** n’en a pas besoin, puisqu’il ne passe pas par TimoxVasio.
 
 ![Séquence du relais : lancé par le plug-in, il charge TimoxVasio.dll, réserve un slot, publie les noms des ports et signale l’état des routes ; l’audio passe directement du plug-in au moteur.](docs/images/schema-relais-client-timoxvasio.png)
 

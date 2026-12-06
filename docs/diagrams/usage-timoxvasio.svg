@@ -1,27 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="250" viewBox="0 0 900 250" font-family="Segoe UI, Arial, Helvetica, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330" font-family="Segoe UI, Arial, Helvetica, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
   </defs>
-  <rect width="900" height="250" fill="#fff"/>
-  <text x="30" y="34" font-size="20" font-weight="600" fill="#222">TimoxVasio SC FX : le son est traité par un autre logiciel</text>
-  <rect x="30" y="74" width="110" height="70" rx="10" fill="#f2f2f2" stroke="#888"/>
-  <text x="85" y="114" font-size="16" text-anchor="middle" fill="#222">Piste</text>
-  <rect x="190" y="64" width="200" height="90" rx="10" fill="#e8eef9" stroke="#3a5fa8" stroke-width="2"/>
-  <text x="290" y="100" font-size="17" font-weight="600" text-anchor="middle" fill="#2a4580">TimoxVasio SC FX</text>
-  <text x="290" y="125" font-size="13" text-anchor="middle" fill="#2a4580">la piste devient un client</text>
-  <rect x="460" y="64" width="150" height="90" rx="10" fill="#fff8e1" stroke="#b08a1e" stroke-width="2"/>
-  <text x="535" y="114" font-size="17" font-weight="600" text-anchor="middle" fill="#7a5e0e">TimoxVasio</text>
-  <rect x="680" y="54" width="190" height="110" rx="10" fill="#f2f2f2" stroke="#888"/>
-  <text x="775" y="86" font-size="15" font-weight="600" text-anchor="middle" fill="#222">Autre logiciel</text>
-  <text x="775" y="110" font-size="13" text-anchor="middle" fill="#444">SuperCollider, Ableton,</text>
-  <text x="775" y="128" font-size="13" text-anchor="middle" fill="#444">Reaper, sortie physique…</text>
-  <line x1="140" y1="109" x2="188" y2="109" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="390" y1="94" x2="458" y2="94" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="458" y1="124" x2="392" y2="124" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <text x="424" y="86" font-size="12" text-anchor="middle" fill="#555">envoi</text>
-  <text x="424" y="142" font-size="12" text-anchor="middle" fill="#555">retour</text>
-  <line x1="610" y1="94" x2="678" y2="94" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="678" y1="124" x2="612" y2="124" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
-  <text x="30" y="200" font-size="14" fill="#555">Le plug-in ne calcule rien : il relie la piste à TimoxVasio, qui la câble vers un autre logiciel.</text>
-  <text x="30" y="224" font-size="14" fill="#555">Il mesure l’aller-retour et l’annonce à l’hôte pour recaler la piste.</text>
+  <rect width="900" height="330" fill="#fff"/>
+  <text x="30" y="34" font-size="20" font-weight="600" fill="#222">TimoxVasio SC FX : Direct, avec une source et une destination au choix</text>
+  <rect x="30" y="60" width="190" height="96" rx="10" fill="#f2f2f2" stroke="#888"/>
+  <text x="125" y="88" font-size="16" font-weight="600" text-anchor="middle" fill="#222">IN</text>
+  <text x="125" y="113" font-size="13" text-anchor="middle" fill="#444">la piste</text>
+  <text x="125" y="135" font-size="13" text-anchor="middle" fill="#444">ou un port TimoxVasio</text>
+  <rect x="290" y="56" width="320" height="104" rx="10" fill="#e6f4f1" stroke="#2a8c78" stroke-width="2"/>
+  <text x="450" y="92" font-size="17" font-weight="600" text-anchor="middle" fill="#1d5f52">TimoxVasio SC FX</text>
+  <text x="450" y="118" font-size="14" text-anchor="middle" fill="#1d5f52">votre fonction SuperCollider,</text>
+  <text x="450" y="138" font-size="14" text-anchor="middle" fill="#1d5f52">même moteur que Direct</text>
+  <rect x="680" y="60" width="190" height="96" rx="10" fill="#f2f2f2" stroke="#888"/>
+  <text x="775" y="88" font-size="16" font-weight="600" text-anchor="middle" fill="#222">OUT</text>
+  <text x="775" y="113" font-size="13" text-anchor="middle" fill="#444">la piste</text>
+  <text x="775" y="135" font-size="13" text-anchor="middle" fill="#444">ou un port TimoxVasio</text>
+  <line x1="220" y1="108" x2="288" y2="108" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="610" y1="108" x2="678" y2="108" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <rect x="200" y="200" width="500" height="54" rx="10" fill="#fff8e1" stroke="#b08a1e" stroke-width="2"/>
+  <text x="450" y="223" font-size="16" font-weight="600" text-anchor="middle" fill="#7a5e0e">TimoxVasio</text>
+  <text x="450" y="243" font-size="13" text-anchor="middle" fill="#7a5e0e">autres logiciels (Ableton, Reaper…), entrées et sorties de la carte son</text>
+  <line x1="200" y1="214" x2="128" y2="158" stroke="#b08a1e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <line x1="772" y1="158" x2="700" y2="214" stroke="#b08a1e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="30" y="290" font-size="14" fill="#555">Le plug-in demande lui-même les routes à TimoxVasio quand IN ou OUT désigne un port.</text>
+  <text x="30" y="313" font-size="14" fill="#555">Avec IN et OUT externes, la piste Renoise ne sert qu’au routage.</text>
 </svg>

@@ -1,6 +1,6 @@
 #include "controller.h"
 #include "ids.h"
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
 #include "../direct/DspSheet.h"
 #include "../direct/EditorGraphics.h"
 #endif
@@ -38,7 +38,7 @@ class Editor final : public CPluginView {
     HWND panel=nullptr;
     bool filling=false;
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
     int tab=233;
     std::string displayedStatus;
     std::array<std::string,4> units{};
@@ -265,7 +265,7 @@ class Editor final : public CPluginView {
             if (!i || code[i-1]!='\r') {code.insert(i,1,'\r'); ++i;}
         put(201,ctl->preset.name); put(204,code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
         refreshModel(); page(tab);
 #endif
         filling=false;
@@ -277,13 +277,13 @@ class Editor final : public CPluginView {
         code.erase(std::remove(code.begin(),code.end(),'\r'),code.end());
         if (code!=previous) ctl->preset.code=std::move(code); ctl->preset.notes=text(panel,205);
         ctl->preset.automatic=IsDlgButtonChecked(panel,207)==BST_CHECKED;
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
         for (unsigned i=0;i<ctl->preset.macros.size();++i)
             ctl->preset.macros[i]=static_cast<float>(ctl->getParamNormalized(i+1));
 #endif
         ctl->preset.wet=static_cast<float>(ctl->getParamNormalized(kWet));
     }
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
     std::string shownPorts;
     std::vector<std::string> keys[2];
     void refreshPorts() {
@@ -292,7 +292,7 @@ class Editor final : public CPluginView {
         for (int i=0;i<2;++i) {
             keys[i]={"-"};
             SendDlgItemMessageW(panel,213+i,CB_RESETCONTENT,0,0);
-            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Aucun envoi":L"Aucun retour (son de la piste)"));
+            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Piste (le résultat sort sur la piste)":L"Piste (la fonction traite le son de la piste)"));
         }
         std::istringstream lines(shownPorts);
         std::string line;
@@ -325,7 +325,7 @@ class Editor final : public CPluginView {
         display();
     }
     void action(int id) {
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
         if (id==260) {ctl->sendMessageID("measure"); return;}
         if (id==215) {
             for (int i=0;i<2;++i) {
@@ -355,7 +355,7 @@ class Editor final : public CPluginView {
             if (!loadLocal(presetPath(ctl->preset.name),ctl->preset)) {put(211,"Preset introuvable.");return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
             ctl->performEdit(kWet,ctl->preset.wet); ctl->endEdit(kWet);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
             for (unsigned i=0;i<ctl->preset.macros.size();++i) {
                 ctl->beginEdit(i+1); ctl->setParamNormalized(i+1,ctl->preset.macros[i]);
                 ctl->performEdit(i+1,ctl->preset.macros[i]); ctl->endEdit(i+1);
@@ -363,7 +363,7 @@ class Editor final : public CPluginView {
 #endif
             display();
         }
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
         if (id==208 || id==209) {refreshModel();}
 #endif
         ctl->command(id==208?"start":id==209?"evaluate":"settings");
@@ -377,18 +377,19 @@ class Editor final : public CPluginView {
             SendDlgItemMessageW(hwnd,204,EM_SETLIMITTEXT,16000,0);
             SendDlgItemMessageW(hwnd,205,EM_SETLIMITTEXT,8000,0);
             SendDlgItemMessageW(hwnd,201,CB_LIMITTEXT,80,0);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
             self->style();
 #endif
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
             self->list();
-#else
+#endif
+#if SCFX_ROUTING
             self->refreshPorts();
 #endif
             SetTimer(hwnd,1,700,nullptr); return TRUE;
         }
         if (!self) return FALSE;
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
         if (m==WM_CTLCOLORDLG) return reinterpret_cast<INT_PTR>(self->bg);
         if (m==WM_CTLCOLORSTATIC || m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLORBTN) {
             const auto dc=reinterpret_cast<HDC>(w);
@@ -415,7 +416,7 @@ class Editor final : public CPluginView {
         try {
             if (m==WM_COMMAND) {
                 int id=LOWORD(w);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
                 if (id==240 && HIWORD(w)==BN_CLICKED) {
                     const int index=ListView_GetNextItem(GetDlgItem(hwnd,239),-1,LVNI_SELECTED);
                     if (index>=0 && static_cast<size_t>(index)<self->rows.size()) {
@@ -432,7 +433,7 @@ class Editor final : public CPluginView {
                     self->page(id);return TRUE;
                 }
 #endif
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
                 if (id==260 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;
@@ -446,7 +447,7 @@ class Editor final : public CPluginView {
                     self->action(id);
                 else if (((id==204||id==205) && HIWORD(w)==EN_CHANGE) || (id==201 && HIWORD(w)==CBN_EDITCHANGE)) {
                     self->capture();
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
                     if (id==204) self->checkAnnotations();
 #endif
                     self->ctl->command("settings");
@@ -454,24 +455,24 @@ class Editor final : public CPluginView {
             } else if (m==WM_HSCROLL) {
                 const auto slider=reinterpret_cast<HWND>(l);
                 ParamID parameter=kWet;
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
                 const int id=GetDlgCtrlID(slider);
                 if (id>=216 && id<=219) parameter=id-215;
 #endif
                 auto value=SendMessageW(slider,TBM_GETPOS,0,0)/100.;
                 self->ctl->beginEdit(parameter);self->ctl->setParamNormalized(parameter,value);
                 self->ctl->performEdit(parameter,value);self->ctl->endEdit(parameter);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
                 self->showMacros();
 #endif
             } else if (m==WM_TIMER) {
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
                 if (!SendDlgItemMessageW(hwnd,213,CB_GETDROPPEDSTATE,0,0) && !SendDlgItemMessageW(hwnd,214,CB_GETDROPPEDSTATE,0,0)) {
                     self->ctl->sendMessageID("route-list"); self->refreshPorts();
                 }
 #endif
                 self->ctl->command("status");
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
                 const auto& status=self->ctl->status;
                 if (status!=self->displayedStatus) {
                     const auto first=status.find('\n');
@@ -487,8 +488,9 @@ class Editor final : public CPluginView {
                 self->showMacros();
                 for (unsigned i=0;i<4;++i)
                     SendDlgItemMessageW(hwnd,216+i,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(i+1)+0.5));
-#else
-                self->put(211,self->ctl->status);
+#endif
+#if SCFX_ROUTING
+                if (text(hwnd,262)!=self->ctl->bridgeStatus) self->put(262,self->ctl->bridgeStatus);
 #endif
                 SendDlgItemMessageW(hwnd,206,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(kWet)+0.5));
             }
@@ -496,7 +498,7 @@ class Editor final : public CPluginView {
         return FALSE;
     }
 public:
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
     ~Editor() override {DeleteObject(bg); DeleteObject(edit); DeleteObject(heading); DeleteObject(mono);}
 #endif
     explicit Editor(Controller* c):ctl(c) { rect={0,0,650,450}; }
@@ -521,7 +523,7 @@ public:
     }
 };
 }
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
 void Controller::updateMacroNames() {
     auto names=argumentLabels(preset.code);
     MacroRanges ranges;
@@ -547,7 +549,7 @@ void Controller::updateMacroNames() {
 tresult PLUGIN_API Controller::initialize(FUnknown* host) {
     auto result=EditController::initialize(host);
     if (result==kResultOk) parameters.addParameter(STR16("Dry/Wet"),nullptr,0,1.,ParameterInfo::kCanAutomate,kWet);
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
     if (result==kResultOk) {
         const TChar* names[]={STR16("Macro 1"),STR16("Macro 2"),STR16("Macro 3"),STR16("Macro 4")};
         for (unsigned i=0;i<4;++i) parameters.addParameter(new RangeParameter(names[i],i+1,nullptr,0.,1.,0.,0,ParameterInfo::kIsHidden|ParameterInfo::kIsReadOnly));
@@ -557,14 +559,14 @@ tresult PLUGIN_API Controller::initialize(FUnknown* host) {
 }
 tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
     if (!readState(stream,preset)) return kResultFalse;
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
     bool routing;
     std::string value;
     readRouting(stream,routing,value);
     const auto split=value.find('\n');
     routeKeys[0]=value.substr(0,split); routeKeys[1]=value.substr(split+1);
 #endif
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
     updateMacroNames();
     for (unsigned i=0;i<preset.macros.size();++i) setParamNormalized(i+1,preset.macros[i]);
 #endif
@@ -573,30 +575,25 @@ tresult PLUGIN_API Controller::setComponentState(IBStream* stream) {
 IPlugView* PLUGIN_API Controller::createView(FIDString view) {
     return view && !std::strcmp(view,ViewType::kEditor)?new Editor(this):nullptr;
 }
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
 tresult PLUGIN_API Controller::notify(IMessage* msg) {
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"direct-status")) {
         const void* data=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("text",data,size)!=kResultOk || !data || size>16384) return kResultFalse;
         status.assign(static_cast<const char*>(data),size);return kResultOk;
     }
-    return EditController::notify(msg);
-}
-#else
-tresult PLUGIN_API Controller::notify(IMessage* msg) {
-    // A new latency measurement: the host re-reads getLatencySamples and realigns the track.
-    if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"latency-changed")) {
-        if (componentHandler) componentHandler->restartComponent(kLatencyChanged);
-        return kResultOk;
-    }
+#if SCFX_ROUTING
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"route-ports")) {
         const void* data=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("ports",data,size)!=kResultOk || !data || !size) return kResultFalse;
         portList.assign(static_cast<const char*>(data),size-1);
         return kResultOk;
     }
+#endif
     return EditController::notify(msg);
 }
+#endif
+#if SCFX_ROUTING
 // "<host> · <track>", e.g. "Renoise · Basse"; the host name alone when the track has none.
 tresult PLUGIN_API Controller::setChannelContextInfos(IAttributeList* list) {
     if (!list) return kInvalidArgument;

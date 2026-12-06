@@ -298,7 +298,8 @@ void Relay::runRouter() {
             session_.write("routing", std::to_string(flags[0]) + " " + std::to_string(flags[1]));
             if (!feedback.empty()) session_.write("status", feedback);
             else {
-                std::string status = label() + " | envoi " + (flags[0] ? "on" : "off") + ", retour " + (flags[1] ? "on" : "off");
+                // IN = what reaches the client's inputs (source of the SC function), OUT = its outputs.
+                std::string status = label() + " | IN " + (flags[1] ? "on" : "off") + ", OUT " + (flags[0] ? "on" : "off");
                 if (chain && !cables_.empty() && !complete) status += " | route IN -> OUT indisponible";
                 session_.write("status", status);
             }

@@ -1,17 +1,18 @@
 #pragma once
+#include "edition.h"
 #include "../dsp/Preset.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
 #include "pluginterfaces/vst/ivstchannelcontextinfo.h"
 #endif
 namespace timox::scfx {
 class Controller final : public Steinberg::Vst::EditController
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
     , public Steinberg::Vst::ChannelContext::IInfoListener
 #endif
 {
 public:
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
     // The host's track name names this instance's ports in TimoxVasio.
     Steinberg::tresult PLUGIN_API setChannelContextInfos(Steinberg::Vst::IAttributeList* list) override;
     Steinberg::tresult PLUGIN_API connect(Steinberg::Vst::IConnectionPoint* other) override;
@@ -26,21 +27,27 @@ public:
     Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     Preset preset;
     std::string status;
-#ifdef SCFX_DIRECT
+#if SCFX_EMBEDDED_SC
     std::array<std::string,4> macroNames{};
     void updateMacroNames();
     std::string macroTitle(unsigned i) const {
         return macroNames[i].empty()?"Macro "+std::to_string(i+1):macroNames[i];
     }
-#else
+#endif
+#if SCFX_ROUTING
     std::string portList, routeKeys[2]{"-","-"};
+    std::string bridgeStatus;   // TimoxVasio client state, shown under the IN/OUT selectors
     void applyRoutes();
 #endif
     static Steinberg::FUnknown* create(void*) {return static_cast<Steinberg::Vst::IEditController*>(new Controller);}
     Steinberg::tresult PLUGIN_API initialize(Steinberg::FUnknown*) override;
     Steinberg::tresult PLUGIN_API setComponentState(Steinberg::IBStream*) override;
     Steinberg::IPlugView* PLUGIN_API createView(Steinberg::FIDString) override;
+#if SCFX_ROUTING
+    Steinberg::tresult receiveText(const Steinberg::char8* text) override {bridgeStatus=text; return Steinberg::kResultOk;}
+#else
     Steinberg::tresult receiveText(const Steinberg::char8* text) override {status=text; return Steinberg::kResultOk;}
+#endif
     void command(const char*);
 };
 }
