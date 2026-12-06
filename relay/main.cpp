@@ -11,6 +11,7 @@
 // File protocol with the plug-in in the session directory: claimed, transport-ready, label, status,
 // routing, ports, selection, chain, stop, done.
 #include "api.h"
+#include "../session/EngineCheck.h"
 
 #include <windows.h>
 #include <objbase.h>
@@ -340,6 +341,8 @@ int Relay::run() {
             }
             return std::nullopt;
         }, "Moteur TimoxVasio injoignable : lancez TimoxVasio.");
+        const auto engine = timox::scfx::checkEngine(true, initial->dump());
+        if (engine.result == timox::scfx::EngineCheck::Result::TooOld) throw std::runtime_error(timox::scfx::describe(engine));
         const auto rate = relay::number(initial->value("engine", json::object()), "sampleRate", -1);
         if (rate != opt_.rate)
             throw std::runtime_error("DAW rate " + std::to_string(opt_.rate) + " Hz; TimoxVasio rate " + std::to_string(rate) + " Hz.");

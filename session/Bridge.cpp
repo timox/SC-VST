@@ -3,6 +3,8 @@
 #include <objbase.h>
 #include "audio_transport.h"
 #include "LatencyProbe.h"
+#include "EngineCheck.h"
+#include <winhttp.h>
 
 #include <algorithm>
 #include <array>
@@ -80,13 +82,34 @@ void writeInPlace(const fs::path& path,const std::string& data) {
     out.write(data.data(),static_cast<std::streamsize>(data.size()));
 }
 
-// The TimoxVasio ASIO driver registers its COM class; without it there is no engine to talk to.
-bool driverInstalled() {
-    HKEY key=nullptr;
-    const auto found=RegOpenKeyExW(HKEY_CLASSES_ROOT,L"CLSID\\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\\InprocServer32",
-        0,KEY_READ|KEY_WOW64_64KEY,&key)==ERROR_SUCCESS;
-    if (key) RegCloseKey(key);
-    return found;
+// The plug-in only asks the API whether the engine answers (GET /api/v1/state, 1 s timeouts); checking
+// that TimoxVasio is installed is the installer's job.
+EngineCheck queryEngine() {
+    std::string body;
+    bool reachable=false;
+    HINTERNET session=WinHttpOpen(L"TimoxVasio SC FX",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+    if (session) WinHttpSetTimeouts(session,1000,1000,1000,2000);
+    HINTERNET connection=session?WinHttpConnect(session,L"127.0.0.1",52525,0):nullptr;
+    HINTERNET request=connection?WinHttpOpenRequest(connection,L"GET",L"/api/v1/state",nullptr,WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES,0):nullptr;
+    if (request && WinHttpSendRequest(request,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
+        WinHttpReceiveResponse(request,nullptr)) {
+        DWORD status=0, size=sizeof(status);
+        WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);
+        reachable=status==200;
+        char chunk[8192];
+        while (reachable) {
+            DWORD read=0;
+            if (!WinHttpReadData(request,chunk,sizeof(chunk),&read) || body.size()+read>4194304) {
+                reachable=false;
+                break;
+            }
+            if (!read) break;
+            body.append(chunk,read);
+        }
+    }
+    for (HINTERNET h:{request,connection,session}) if (h) WinHttpCloseHandle(h);
+    return checkEngine(reachable,body);
 }
 
 struct Supervisor {
@@ -205,8 +228,10 @@ struct Bridge::Impl {
             writeFile(dir/L"router",{});    // read by the PowerShell fallback: never start SuperCollider
             if (chain) writeFile(dir/L"chain",{});
             unsigned selected=0, labelled=0, step=0;
-            if (!driverInstalled())
-                throw std::runtime_error("TimoxVasio n'est pas installe (pilote ASIO absent).");
+            // No relay while the API does not answer: the error stays on screen and the next try is in 5 s.
+            const auto engine=queryEngine();
+            if (engine.result==EngineCheck::Result::Unreachable || engine.result==EngineCheck::Result::TooOld)
+                throw std::runtime_error("Erreur : "+describe(engine));
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);

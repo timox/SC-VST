@@ -72,7 +72,7 @@ Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même l
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Si TimoxVasio n’est pas lancé ou redémarre, le plug-in réessaie de lui-même toutes les quelques secondes et repose ses routes.
 
-Le plug-in vérifie la présence de TimoxVasio et l’indique dans ce cadre : pilote absent (« TimoxVasio n’est pas installé »), moteur arrêté (« Moteur TimoxVasio injoignable : lancez TimoxVasio »), ou piste en attente de détection. Tant que TimoxVasio est absent ou défaillant, IN et OUT reviennent à la piste et l’effet SuperCollider continue : le plug-in se comporte comme Direct au lieu de passer en erreur. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.2, le cadre affiche une erreur et le plug-in réessaie toutes les 5 secondes. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
 
