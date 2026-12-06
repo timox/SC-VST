@@ -145,13 +145,25 @@ inline PortPair pair(const std::string& leg, std::string label, const std::strin
     for (auto& c : label) if (c == '\r' || c == '\n' || c == '\t') c = ' ';
     return {leg, label, base64(left + "\n" + right), {left, right}, {liveLeft, liveRight}, nullptr};
 }
+// "Mon L" + "Mon R" -> "Mon L + Mon R"; the driver name some drivers repeat in each endpoint is dropped.
+inline std::string pairNames(std::string left, std::string right, const std::string& driver) {
+    for (auto* name : {&left, &right}) {
+        if (!driver.empty() && name->compare(0, driver.size(), driver) == 0) name->erase(0, driver.size());
+        const auto start = name->find_first_not_of(" -·:\xC2\xB7");
+        name->erase(0, start == std::string::npos ? name->size() : start);
+    }
+    if (left.empty()) return right;
+    if (right.empty() || right == left) return left;
+    return left + " + " + right;
+}
 inline void devicePairs(std::vector<PortPair>& out, const json& ports, const std::string& leg, const std::string& label) {
     for (const auto& left : ports) {
         const auto ch = number(left, "channel", 0);
         if (ch % 2 != 1) continue;
         for (const auto& right : ports) {
             if (number(right, "channel", 0) != ch + 1) continue;
-            out.push_back(pair(leg, label + " - " + std::to_string(ch) + "/" + std::to_string(ch + 1) + " " + field(left, "name"),
+            const auto names = pairNames(field(left, "name"), field(right, "name"), label);
+            out.push_back(pair(leg, label + " - " + std::to_string(ch) + "/" + std::to_string(ch + 1) + (names.empty() ? "" : " " + names),
                 field(left, "id"), field(right, "id"), field(left, "id"), field(right, "id")));
             break;
         }
@@ -203,7 +215,7 @@ inline std::vector<PortPair> routerPorts(const json& state, const std::set<std::
         const auto pid = std::to_string(app.processId);
         const auto id = "scfx_" + instanceId + "_" + pid + "_" + app.creationTime;
         const auto left = "wasapi:" + id + ":input:1", right = "wasapi:" + id + ":input:2";
-        auto p = pair("receive", "Windows - " + app.displayName + " (PID " + pid + ")", left, right, left, right);
+        auto p = pair("receive", "Windows - " + app.displayName + " (PID " + pid + ") - 1/2", left, right, left, right);
         p.key = base64("process:" + pid + ":" + app.creationTime);
         p.capture = {{"id", id}, {"kind", "processLoopback"}, {"enabled", true}, {"bufferDuration100ns", 0},
             {"processId", app.processId}, {"processCreationTime", app.creationTime}, {"processImagePath", app.imagePath}};

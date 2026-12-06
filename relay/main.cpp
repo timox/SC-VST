@@ -122,6 +122,7 @@ private:
     int firstSlot_ = 1, bridgeSlot_ = 0;
     std::string bridgeBirth_;
     std::vector<relay::Cable> cables_;
+    std::array<std::string, 2> selection_{"-", "-"};   // IN and OUT keys last applied, "-" = the track
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
     unsigned tick_ = 0, repairTick_ = 0;
@@ -163,15 +164,24 @@ std::string Relay::label() const {
 // Name this instance's ports in TimoxVasio (client.routing.publish).
 void Relay::publishNames(const json& state) {
     if (!publisher_) return;
-    auto report = [](const json& client, const std::string& name) -> json {
-        return {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")},
-            {"sources", json::array({{{"id", "in"}, {"name", name}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false}}})},
-            {"outputs", json::array({{{"id", "out"}, {"name", name}, {"outputChannels", {1, 2}}, {"gain", 1}}})},
-            {"routes", json::array()}};
+    // The names say where IN and OUT really are: with "Piste", the sound stays inside the plug-in and
+    // this client's channels carry nothing, which the API has no other way to express.
+    auto fit = [](std::string text) {
+        if (text.size() > 127) { size_t cut = 127; while (cut && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut; text.resize(cut); }
+        return text;
     };
     const auto name = label();
+    // TimoxVasio appends " · In <channel>" to source names.
+    const auto inName = fit(name + (selection_[0] == "-" ? " (IN sur la piste, non utilisé)" : ""));
+    const auto outName = fit(name + (selection_[1] == "-" ? " · OUT (résultat sur la piste du DAW)" : " · OUT"));
+    auto report = [&](const json& client) -> json {
+        return {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")},
+            {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false}}})},
+            {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1}}})},
+            {"routes", json::array()}};
+    };
     const auto self = bridge(state);
-    if (!self.is_null()) publisher_->set("scfx." + instanceId_, report(self, name));
+    if (!self.is_null()) publisher_->set("scfx." + instanceId_, report(self));
 }
 
 void Relay::loadDriver() {
@@ -294,7 +304,8 @@ void Relay::runRouter() {
                         const auto next = chain ? relay::chainCables(ports, keys, self, nullptr, prefix_)
                                                 : relay::routerCables(ports, keys, self, prefix_);
                         switchRoutes(state, cables_, next);
-                        cables_ = next; feedback.clear(); last = request;
+                        cables_ = next; feedback.clear(); last = request; selection_ = keys;
+                        publishNames(api_.state());
                         state = api_.state();
                     } catch (const std::exception& e) {
                         feedback = e.what();

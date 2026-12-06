@@ -1046,6 +1046,8 @@ tresult PLUGIN_API Controller::setChannelContextInfos(IAttributeList* list) {
     FUnknownPtr<IHostApplication> app(hostContext);
     String128 hostName{};
     if (app && app->getName(hostName)==kResultOk) host=narrow(hostName);
+    // Renoise runs plug-ins in its sandbox process, which answers "AudioPluginServer64".
+    if (host.rfind("AudioPluginServer",0)==0) host="Renoise";
     const auto name=named?narrow(track):std::string{};
     label=host.empty()?name:name.empty()?host:host+" · "+name;
     sendLabel();
