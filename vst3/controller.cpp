@@ -326,6 +326,7 @@ class Editor final : public CPluginView {
     }
     void action(int id) {
 #ifndef SCFX_DIRECT
+        if (id==260) {ctl->sendMessageID("measure"); return;}
         if (id==215) {
             for (int i=0;i<2;++i) {
                 auto selected=SendDlgItemMessageW(panel,213+i,CB_GETCURSEL,0,0);
@@ -432,6 +433,7 @@ class Editor final : public CPluginView {
                 }
 #endif
 #ifndef SCFX_DIRECT
+                if (id==260 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;
                     auto selected=SendDlgItemMessageW(hwnd,id,CB_GETCURSEL,0,0);
@@ -582,6 +584,11 @@ tresult PLUGIN_API Controller::notify(IMessage* msg) {
 }
 #else
 tresult PLUGIN_API Controller::notify(IMessage* msg) {
+    // A new latency measurement: the host re-reads getLatencySamples and realigns the track.
+    if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"latency-changed")) {
+        if (componentHandler) componentHandler->restartComponent(kLatencyChanged);
+        return kResultOk;
+    }
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"route-ports")) {
         const void* data=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("ports",data,size)!=kResultOk || !data || !size) return kResultFalse;

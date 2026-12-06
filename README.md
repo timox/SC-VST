@@ -48,6 +48,8 @@ Les sélecteurs **IN** et **OUT** de l’éditeur sont un raccourci pour poser c
 
 Un câble tracé dans le patchbay compte autant qu’un câble posé depuis l’éditeur : dès qu’une route active touche l’envoi ou le retour du client, l’effet ouvre l’échange audio correspondant. **Dry/Wet** mélange le son de la piste et le retour. Sans retour câblé, la piste garde son son. La ligne d’état indique le nom publié et l’état de l’envoi et du retour.
 
+**Mesurer la latence** envoie une impulsion dans l’envoi de la piste et date son arrivée au retour, quel que soit le logiciel au bout des câbles. L’envoi et le retour doivent être câblés, et l’impulsion s’entend au bout de la chaîne ; pendant la mesure, la piste reste sèche. La latence trouvée est annoncée à l’hôte, qui recale la piste, et elle est enregistrée avec le projet. Une nouvelle mesure la remplace. Cette mesure concerne seulement **TimoxVasio SC FX** : **Direct** n’utilise pas TimoxVasio et annonce sa latence fixe.
+
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 
 ### Latence et limites observées

@@ -2,12 +2,14 @@
 #include <windows.h>
 #include <objbase.h>
 #include "audio_transport.h"
+#include "LatencyProbe.h"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -162,6 +164,8 @@ struct Runtime::Impl {
     unsigned routeRevision{1};
     std::atomic<bool> receive{true}, send{true};
     std::atomic<unsigned long long> missedReturn{}, missedSend{}, skippedInput{};
+    LatencyProbe probe;
+    std::atomic<unsigned> rate{0};
 
     // The relay is this instance's TimoxVasio client; this thread feeds it the IN/OUT selection and the
     // track label, and opens the audio exchange once TimoxVasio reports routes on the client's ports.
@@ -273,6 +277,7 @@ void Runtime::launch(double rate,const std::string&,bool,bool chain) {
         impl_->message="Connexion a TimoxVasio...";
     }
     impl_->missedReturn=0; impl_->missedSend=0; impl_->skippedInput=0;
+    impl_->rate.store(static_cast<unsigned>(std::lround(rate)));
     impl_->stopping.store(false);
     try { impl_->worker=std::thread(&Impl::run,impl_.get(),static_cast<unsigned>(std::lround(rate))); }
     catch (const std::exception& e) { impl_->report(e.what()); }
@@ -289,11 +294,30 @@ void Runtime::evaluate(const std::string&) {}
 
 std::string Runtime::status() const {
     std::lock_guard<std::mutex> lock(impl_->state);
+    auto text=impl_->message;
     const auto lost=impl_->missedReturn.load(),unsent=impl_->missedSend.load(),skipped=impl_->skippedInput.load();
-    if (!lost && !unsent && !skipped) return impl_->message;
-    return impl_->message+" | Frames: retour manquant "+std::to_string(lost)+", envoi manque "+
-        std::to_string(unsent)+", anciennes ignorees "+std::to_string(skipped);
+    if (lost || unsent || skipped)
+        text+=" | Frames: retour manquant "+std::to_string(lost)+", envoi manque "+
+            std::to_string(unsent)+", anciennes ignorees "+std::to_string(skipped);
+    switch (impl_->probe.state()) {
+    case LatencyProbe::State::Running: text+="\r\nMesure de latence en cours..."; break;
+    case LatencyProbe::State::TimedOut: text+="\r\nMesure : aucun retour de l'impulsion en 1 s."; break;
+    case LatencyProbe::State::Unavailable: text+="\r\nMesure impossible : l'envoi et le retour doivent etre cables."; break;
+    case LatencyProbe::State::Done: {
+        const auto frames=impl_->probe.last();
+        const auto hz=impl_->rate.load();
+        if (frames>=0 && hz) {
+            char ms[32]; std::snprintf(ms,sizeof ms,"%.1f",1000.0*frames/hz);
+            text+="\r\nLatence mesuree : "+std::to_string(frames)+" echantillons ("+ms+" ms), annoncee a l'hote.";
+        }
+        break;
+    }
+    default: break;
+    }
+    return text;
 }
+void Runtime::measureLatency() { impl_->probe.request(); }
+long Runtime::takeLatency() { return impl_->probe.take(); }
 
 void Runtime::setMix(float value) noexcept {
     if (std::isfinite(value)) impl_->mix.store(std::clamp(value,0.f,1.f),std::memory_order_relaxed);
@@ -322,6 +346,7 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
         }
     }
     const bool externalInput=ready && impl_->receive.load();
+    impl_->probe.begin(sending && receiving,impl_->rate.load());
     const float mix=impl_->mix.load(std::memory_order_relaxed);
     const bool wet=receiving && map->ClientInputAvailable()>=static_cast<unsigned>(frames);
     unsigned sentFrames=0,returnedFrames=0;
@@ -331,15 +356,19 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
             send[2*i]=input && input[0] ? input[0][pos+i] : 0.f;
             send[2*i+1]=input && input[1] ? input[1][pos+i] : 0.f;
         }
+        // While a latency measurement runs, the send carries the impulse and the track stays dry.
+        const bool probing=impl_->probe.running();
+        impl_->probe.prepare(send.data(),n);
         if (writeOk) writeOk=map->WriteClientOutput(send.data(),static_cast<unsigned>(n));
         if (writeOk) sentFrames+=n;
         const bool returned=wet && map->ReadClientInput(receive.data(),n)==static_cast<unsigned>(n);
         if (returned) returnedFrames+=n;
+        impl_->probe.scan(receive.data(),returned,n);
         // Dry/Wet blends the track with what TimoxVasio returns; an expected but missing return is silence.
         for (int c=0;c<2;++c) if (output[c]) {
             for (int i=0;i<n;++i) {
-                const float dry=send[2*i+c];
-                const float back=returned ? receive[2*i+c] : externalInput ? 0.f : dry;
+                const float dry=input && input[c] ? input[c][pos+i] : 0.f;
+                const float back=probing ? dry : returned ? receive[2*i+c] : externalInput ? 0.f : dry;
                 output[c][pos+i]=dry+mix*(back-dry);
             }
         }

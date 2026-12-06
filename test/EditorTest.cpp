@@ -199,7 +199,7 @@ int wmain(int argc,wchar_t** argv) {
 #else
     // Track client edition: IN/OUT selectors, apply, cable removal and Dry/Wet; no SuperCollider editor.
     if (!GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,210) ||
-        !GetDlgItem(dlg,206) || GetDlgItem(dlg,204) || GetDlgItem(dlg,208)) return 9;
+        !GetDlgItem(dlg,206) || !GetDlgItem(dlg,260) || GetDlgItem(dlg,204) || GetDlgItem(dlg,208)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT

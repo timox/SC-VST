@@ -7,6 +7,9 @@
 using namespace Steinberg;
 using namespace Steinberg::Vst;
 namespace timox::scfx {
+#ifndef SCFX_DIRECT
+namespace { constexpr uint32 kMaxLatency=4*48000*4; }   // beyond 4 s at 192 kHz is not a measurement
+#endif
 tresult PLUGIN_API Processor::initialize(FUnknown* host) {
     auto result=AudioEffect::initialize(host);
     if (result==kResultOk) {
@@ -47,7 +50,9 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     readRouting(stream,routing,selection);
     chainMode=0;
     if (routing) { IBStreamer reader(stream,kLittleEndian); uint32 mode=0;
-        if (reader.readInt32u(mode) && mode<=2) chainMode=mode?1:0; }
+        if (reader.readInt32u(mode) && mode<=2) chainMode=mode?1:0;
+        uint32 frames=0;
+        latency.store(reader.readInt32u(frames) && frames<=kMaxLatency ? frames : 0); }
     routing=true;
     runtime.selectRoutes(selection);
 #endif
@@ -72,7 +77,8 @@ tresult PLUGIN_API Processor::getState(IBStream* stream) {
     if (!writer.writeInt32u(static_cast<uint32>(data.size())) || writer.writeRaw(data.data(),data.size())!=data.size()) return kResultFalse;
 #ifndef SCFX_DIRECT
     if (routing && (!writer.writeInt32u(static_cast<uint32>(selection.size())) ||
-        writer.writeRaw(selection.data(),selection.size())!=selection.size() || !writer.writeInt32u(chainMode))) return kResultFalse;
+        writer.writeRaw(selection.data(),selection.size())!=selection.size() || !writer.writeInt32u(chainMode) ||
+        !writer.writeInt32u(latency.load()))) return kResultFalse;
 #endif
     return kResultOk;
 }
@@ -110,10 +116,21 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         reply->getAttributes()->setBinary("text",text.data(),static_cast<uint32>(text.size()));
         return sendMessage(reply);
 #else
+        // A new measurement becomes the announced latency; the controller asks the host to re-read it.
+        const auto measured=runtime.takeLatency();
+        if (measured>=0 && static_cast<uint32>(measured)<=kMaxLatency && static_cast<uint32>(measured)!=latency.load()) {
+            latency.store(static_cast<uint32>(measured));
+            if (auto changed=owned(allocateMessage())) {
+                changed->setMessageID("latency-changed");
+                changed->getAttributes()->setInt("frames",measured);
+                sendMessage(changed);
+            }
+        }
         return sendTextMessage(runtime.status().c_str());
 #endif
     }
     #ifndef SCFX_DIRECT
+    if (action=="measure") {runtime.measureLatency(); return kResultOk;}
     if (action=="label") {
         const void* bytes=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("text",bytes,size)!=kResultOk || !bytes || size>512) return kResultFalse;
