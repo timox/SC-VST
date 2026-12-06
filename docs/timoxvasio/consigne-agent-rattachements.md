@@ -47,10 +47,7 @@ Pour chaque relais, on a besoin de :
 | Ports OUT | sorties du client relais : `virtual:TimoxVasio:<PID relais>:output:1` et `:2` |
 | Côté actif ou resté sur la piste | `active` publié pour chaque source et chaque sortie (`false` = reste sur la piste) |
 
-Le schéma actuel de `clientRoutingReport` (`additionalProperties: false`) ne contient pas encore ces champs. Deux options :
-
-- **(recommandée)** Le moteur calcule la parenté des processus (`CreateToolhelp32Snapshot`, champ `th32ParentProcessID`, avec vérification de la date de création pour écarter un PID réutilisé) et l'ajoute à l'état. Le relais publie seulement `displayName`, `attachment.label` et `active`, une fois ces champs acceptés dans le schéma.
-- Le relais publie tout lui-même (section 1 de `demande-timoxvasio-relais.md`). Le moteur contrôle chaque PID et sa date de création.
+**La parenté des processus est déjà calculée par le moteur** : processus de plug-in et processus hôte, pour chaque relais. Elle sert telle quelle. Il reste à accepter dans le schéma de `clientRoutingReport` les champs que le relais publiera : `displayName` ou `attachment.label` (nom de la piste), et `active` sur chaque source et chaque sortie. Indique-moi les noms exacts retenus : le relais de SC-VST les publiera.
 
 Le rattachement s'affiche seulement pour un client qui se déclare comme tel (`attachment.kind = "pluginInsert"`). Un client sans ce champ garde l'affichage actuel.
 
