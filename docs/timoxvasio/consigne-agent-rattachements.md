@@ -40,8 +40,8 @@ Pour chaque relais, on a besoin de :
 
 | Donnée | Source |
 |---|---|
-| PID et nom du processus de plug-in | processus parent du relais |
-| PID et nom du processus hôte | processus parent du processus de plug-in |
+| PID et nom du processus de plug-in | `attachment.pluginProcess`, ajouté par le moteur (parent du relais, vérifié une fois à la publication) |
+| PID et nom du processus hôte | `attachment.hostApplication`, ajouté par le moteur (parent du processus de plug-in) |
 | Nom de la piste ou de l'emplacement | publié par le relais (`displayName` ou `attachment.label`) |
 | Ports IN | entrées du client relais : `virtual:TimoxVasio:<PID relais>:input:1` et `:2` |
 | Ports OUT | sorties du client relais : `virtual:TimoxVasio:<PID relais>:output:1` et `:2` |
@@ -67,5 +67,5 @@ Le rattachement s'affiche seulement pour un client qui se déclare comme tel (`a
 3. OUT de la deuxième instance câblé vers l'entrée d'un autre processus audio ou vers une sortie physique : câble normal depuis les points OUT.
 4. Un hôte qui n'utilise pas lui-même le pilote TimoxVasio a quand même un en-tête (son nom et son PID, sans ports), et sa zone en dessous.
 5. Fermer une instance retire sa carte. Fermer l'hôte retire la zone entière.
-6. Aucun bloc « scfx-relay.exe » ne reste visible, ni actif ni « Process not open ».
+6. Aucun bloc ni trait pour un relais qui publie un rapport `pluginInsert` (les blocs « Process not open » laissés après un plantage sont hors périmètre).
 7. Aucune chaîne « Renoise » ou « AudioPluginServer » dans le code : tout vient des données.

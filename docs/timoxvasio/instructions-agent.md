@@ -39,14 +39,14 @@ Elles viennent de `state.clientRoutings` : un rapport par client, déjà accept�
 |---|---|
 | Carte : un rapport avec `attachment.kind === "pluginInsert"` | `report.attachment` |
 | Ligne 1 de la carte | `report.attachment.label` (nom de la piste) |
-| Ligne 2 de la carte | `report.attachment.hostProcessName` · PID `report.attachment.hostProcessId` (le processus qui charge le plug-in) |
-| Bloc sous lequel se place la zone | le processus **parent** de `hostProcessId`, d'après la parenté calculée par le moteur |
+| Ligne 2 de la carte | `attachment.pluginProcess.processName` · PID `attachment.pluginProcess.processId` (ajouté et vérifié par le moteur) |
+| Bloc sous lequel se place la zone | `attachment.hostApplication` (parent du processus du plug-in, calculé une fois par le moteur) |
 | Points IN (L, R) | entrées du client `report.processId` : endpoints `virtual:TimoxVasio:<processId>:input:1` et `:2` |
 | Points OUT (L, R) | sorties du même client : `…:output:1` et `:2` |
 | Côté actif ou resté sur la piste | `report.sources[].active` pour IN, `report.outputs[].active` pour OUT. `false` = reste sur la piste. Absent = actif |
 | Survol de la carte | `report.processName` et `report.processId` (le relais) |
 
-**Question à me poser avant l'étape 2** : où se trouve, dans l'état, la parenté des processus que tu utilises ? Donne-moi le nom exact du champ. Si le parent est absent ou n'est plus en vie, la zone se place sous un en-tête minimal « nom · PID » du processus de `hostProcessId` lui-même. Il n'a pas de ports.
+**Pas de scrutation.** L'interface ne vérifie jamais elle-même qu'un processus vit, et ne relit pas l'état pour le découvrir. Elle réagit à l'événement `client.routing.changed` envoyé par le moteur. Le protocole est décrit dans `protocole-client.md` : à faire **avant** l'étape 2.
 
 ---
 
@@ -101,7 +101,7 @@ Résultat attendu : plus de trait pointillé « insert VST ». Le bloc du relais
 3. OUT de la carte 2 vers l'entrée d'un autre processus ou une sortie physique : câble ordinaire.
 4. Un processus parent sans bloc TimoxVasio : en-tête minimal, et la zone en dessous.
 5. Fermer une instance retire sa carte. Fermer le processus retire la zone.
-6. Aucun bloc ni trait pour le relais lui-même, actif ou « Process not open ».
+6. Aucun bloc ni trait pour un relais qui publie un rapport `pluginInsert`. Les blocs « Process not open » laissés par des routes enregistrées après un plantage sont hors périmètre (« Remove this block… », puis routes temporaires dans une tâche séparée). Aucune détection par nom.
 7. `grep -ri "renoise\|audiopluginserver\|scfx" gui/src` ne renvoie rien dans le code (les tests peuvent contenir ces noms comme données d'exemple).
 8. Le bloc du processus parent garde tous ses ports IN/OUT et son apparence.
 
