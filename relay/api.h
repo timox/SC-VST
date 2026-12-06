@@ -100,6 +100,17 @@ private:
     }
 };
 
+// Report without the host-attachment fields of TimoxVasio main (displayName, attachment, active,
+// hostSide), for engines whose strict validation rejects them.
+inline json legacyReport(json report) {
+    report.erase("displayName");
+    report.erase("attachment");
+    for (const char* list : {"sources", "outputs"})
+        if (report.contains(list))
+            for (auto& entry : report[list]) { entry.erase("active"); entry.erase("hostSide"); }
+    return report;
+}
+
 // Publication of a client's ports, keyed by clientId. The engine drops a client's names when the
 // connection that published them closes, so one connection stays open for the relay's lifetime.
 // A background thread drains the engine's event stream (meters every 100 ms), reconnects when the
@@ -146,6 +157,7 @@ private:
     std::string error_;
     std::uint64_t revision_ = 0;
     std::atomic<unsigned long long> accepted_{0};
+    bool legacy_ = false;              // the engine rejected the attachment fields once
     std::thread worker_;
 
     void run() {
@@ -190,13 +202,24 @@ private:
                 }
             }
             for (const auto& [id, report] : pending) {
-                json payload = report;
-                payload["clientId"] = id;
-                payload["revision"] = ++revision_;
-                const auto request = requestId();
-                if (!ws.send(json{{"id", request}, {"command", "client.routing.publish"}, {"payload", payload}}.dump()))
-                    throw std::runtime_error("TimoxVasio WebSocket send failed.");
-                Api::awaitReply(ws, request, std::chrono::steady_clock::now() + std::chrono::seconds(5));
+                auto publish = [&](json payload) {
+                    payload["clientId"] = id;
+                    payload["revision"] = ++revision_;
+                    const auto request = requestId();
+                    if (!ws.send(json{{"id", request}, {"command", "client.routing.publish"}, {"payload", payload}}.dump()))
+                        throw std::runtime_error("TimoxVasio WebSocket send failed.");
+                    Api::awaitReply(ws, request, std::chrono::steady_clock::now() + std::chrono::seconds(5));
+                };
+                const auto legacy = legacyReport(report);
+                if (legacy_ || legacy == report) publish(legacy);
+                else {
+                    try { publish(report); }
+                    catch (const std::runtime_error& e) {
+                        if (std::string(e.what()).rfind("INVALID_CLIENT_ROUTING", 0) != 0) throw;
+                        legacy_ = true;          // older engine: publish names only from now on
+                        publish(legacy);
+                    }
+                }
                 sent[id] = report;
                 ++accepted_;
             }

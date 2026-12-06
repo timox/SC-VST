@@ -16,6 +16,7 @@ struct FakeEngine {
     std::map<std::string, std::pair<int, json>> published;   // clientId -> (connection, payload)
     std::set<std::string> protocols;
     std::atomic<int> nextConnection{1}, kick{0};
+    std::atomic<bool> strictLegacy{false};   // behave like an engine without the attachment fields
     std::thread thread;
     int port = 0;
 
@@ -61,6 +62,11 @@ struct FakeEngine {
                     else { state["configurationRevision"] = state["configurationRevision"].get<int>() + 1; state["configuredRoutes"] = request["payload"]["routes"]; }
                 } else if (request["command"] == "client.routing.publish") {
                     const auto& p = request["payload"];
+                    if (strictLegacy && (p.contains("attachment") || p.contains("displayName"))) {
+                        reply = {{"id", id}, {"success", false}, {"error", {{"code", "INVALID_CLIENT_ROUTING"}, {"message", "Invalid client routing envelope"}}}};
+                        ws.send(reply.dump());
+                        continue;
+                    }
                     const auto clientId = p["clientId"].get<std::string>();
                     auto found = published.find(clientId);
                     if (found != published.end() && found->second.first == connection && found->second.second["revision"] >= p["revision"])
@@ -151,6 +157,32 @@ int main() {
     }
     // Relay exit closes the connection: every name disappears.
     CHECK(engine.eventually([&] { return engine.names("scfx.a").is_null(); }));
+
+    // Host attachment: published as is by a current engine; an older engine rejects it once and
+    // the publisher falls back to names only, without retrying forever.
+    {
+        auto attached = report("AudioPluginServer64 · Track 1");
+        attached["displayName"] = "AudioPluginServer64 · Track 1";
+        attached["attachment"] = {{"kind", "pluginInsert"}, {"hostProcessId", 20812}, {"hostProcessName", "AudioPluginServer64.exe"},
+            {"label", "Track 1"}, {"transport", "sharedMemory"}};
+        attached["sources"][0]["active"] = true; attached["sources"][0]["hostSide"] = "replacesTrackInput";
+        CHECK(legacyReport(attached) == report("AudioPluginServer64 · Track 1"));
+        {
+            Publisher publisher(api);
+            publisher.set("scfx.b", attached);
+            CHECK(engine.eventually([&] { return engine.names("scfx.b").contains("attachment"); }));
+            CHECK(engine.names("scfx.b")["attachment"]["label"] == "Track 1" && engine.names("scfx.b")["sources"][0]["active"] == true);
+        }
+        engine.strictLegacy = true;
+        {
+            Publisher publisher(api);
+            publisher.set("scfx.c", attached);
+            CHECK(publisher.waitPublished(std::chrono::seconds(5)));
+            CHECK(!engine.names("scfx.c").is_null() && !engine.names("scfx.c").contains("attachment"));
+            CHECK(!engine.names("scfx.c")["sources"][0].contains("active") && publisher.error().empty());
+        }
+        engine.strictLegacy = false;
+    }
 
     if (!failures) std::puts("relay api: all checks passed");
     return failures ? 1 : 0;

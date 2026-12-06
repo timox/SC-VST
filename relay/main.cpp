@@ -153,6 +153,7 @@ private:
     }
     void refreshApps(const json& state);
     std::set<std::uint32_t> ownProcesses() const;
+    static std::string processName(std::uint32_t pid);
     void runRouter();
 };
 
@@ -184,11 +185,25 @@ void Relay::publishNames(const json& state) {
     // TimoxVasio appends " · In <channel>" to source names.
     const auto inName = fit(name + (selection_[0] == "-" ? " (IN sur la piste, non utilisé)" : ""));
     const auto outName = fit(name + (selection_[1] == "-" ? " · OUT (résultat sur la piste du DAW)" : " · OUT"));
+    // Host attachment (TimoxVasio main): this client stands for a plug-in inserted in the process that
+    // loads it (the host PID given by the plug-in), on the track named by the host. The label written
+    // by the plug-in is "<host> · <track>"; the track is the part after the last separator.
+    const std::string separator = " \xC2\xB7 ";
+    const auto cut = name.rfind(separator);
+    const auto track = cut == std::string::npos ? name : name.substr(cut + separator.size());
+    const auto host = processName(opt_.ownerPid);
     auto report = [&](const json& client) -> json {
-        return {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")},
-            {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false}}})},
-            {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1}}})},
+        json out = {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")},
+            {"displayName", name},
+            {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false},
+                {"active", selection_[0] != "-"}, {"hostSide", "replacesTrackInput"}}})},
+            {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1},
+                {"active", selection_[1] != "-"}, {"hostSide", "replacesTrackOutput"}}})},
             {"routes", json::array()}};
+        if (!host.empty())
+            out["attachment"] = {{"kind", "pluginInsert"}, {"hostProcessId", opt_.ownerPid}, {"hostProcessName", host},
+                {"label", track.empty() ? name : track}, {"transport", "sharedMemory"}};
+        return out;
     };
     const auto self = bridge(state);
     if (!self.is_null()) publisher_->set("scfx." + instanceId_, report(self));
@@ -235,6 +250,24 @@ int Relay::reserve(const json& client) {
         catch (const HttpStatus& e) { if (e.status != 409) throw; }
     }
     throw std::runtime_error("No free TimoxVasio instance slot.");
+}
+
+// Executable name of a process ("AudioPluginServer64.exe"), empty when it is gone.
+std::string Relay::processName(std::uint32_t pid) {
+    std::string name;
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return name;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (entry.th32ProcessID == pid) {
+            const int size = WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1, nullptr, 0, nullptr, nullptr);
+            if (size > 1) { name.resize(size - 1); WideCharToMultiByte(CP_UTF8, 0, entry.szExeFile, -1, name.data(), size, nullptr, nullptr); }
+            break;
+        }
+    CloseHandle(snapshot);
+    if (name.size() > 260) name.clear();
+    return name;
 }
 
 // The host, this relay and every process it started: never offered as IN or OUT.
