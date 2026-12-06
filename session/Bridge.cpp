@@ -177,7 +177,15 @@ struct Bridge::Impl {
 
     // The relay is this instance's TimoxVasio client; this thread feeds it the IN/OUT selection and the
     // track label, and opens the audio exchange once TimoxVasio reports routes on the client's ports.
+    // A relay that ends (TimoxVasio not started, engine restarted, sample rates differ) is started
+    // again after a pause, as long as the plug-in is active; its last message stays visible meanwhile.
     void run(unsigned rate) {
+        while (!stopping.load()) {
+            session(rate);
+            for (int i=0;i<50 && !stopping.load();++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    void session(unsigned rate) {
         try {
             if (instance.empty()) instance=uniqueId();
             Workspace work;
@@ -249,7 +257,9 @@ struct Bridge::Impl {
                     map->AudioGenerationAcknowledged() && map->SampleRate()==rate ? map.get() : nullptr);
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }
-        } catch (const std::exception& e) { report(e.what()); }
+        } catch (const std::exception& e) {
+            if (!stopping.load()) report(std::string(e.what())+"\r\nNouvel essai dans 5 s.");
+        }
     }
 };
 

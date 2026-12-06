@@ -122,7 +122,7 @@ private:
     std::vector<relay::Cable> cables_;
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
-    unsigned tick_ = 0;
+    unsigned tick_ = 0, repairTick_ = 0;
     std::unique_ptr<relay::Publisher> publisher_;
 
     std::string label() const;
@@ -285,6 +285,16 @@ void Relay::runRouter() {
                         if (feedback.find("CONFIGURATION_CONFLICT") == std::string::npos &&
                             feedback.find("Port absent ou ambigu") == std::string::npos) last = request;
                     }
+                }
+            }
+            // Routes this instance requested but TimoxVasio no longer has (engine restart, deletion
+            // elsewhere) are requested again, at most every three seconds.
+            if (!cables_.empty() && feedback.empty() && ++repairTick_ % 4 == 0 && relay::routesMissing(state, cables_)) {
+                try {
+                    switchRoutes(state, cables_, cables_);
+                    state = api_.state();
+                } catch (const std::exception& e) {
+                    feedback = e.what();
                 }
             }
             // The plug-in's own cables, then any route the user drew on this client in TimoxVasio.
