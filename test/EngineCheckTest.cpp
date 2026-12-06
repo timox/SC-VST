@@ -20,6 +20,11 @@ int main() {
     CHECK(checkEngine(true, "not json").result == EngineCheck::Result::Unreachable);
     CHECK(checkEngine(true, R"({"engine":{"version":"1.4.0-rc1"}})").result == EngineCheck::Result::Ready);
 
+    // A development engine with an older version string but the 1.1 API is accepted.
+    c = checkEngine(true, R"({"apiVersion":"1.1","engine":{"version":"1.3.0-alpha.2"}})");
+    CHECK(c.result == EngineCheck::Result::Ready && describe(c) == "TimoxVasio 1.3.0-alpha.2 (API 1.1) detecte.");
+    c = checkEngine(true, R"({"apiVersion":"1.0","engine":{"version":"1.3.0"}})");
+    CHECK(c.result == EngineCheck::Result::TooOld && describe(c).find("(API 1.0)") != std::string::npos);
     CHECK(checkEngine(true, "{}").result == EngineCheck::Result::Unreachable);
     CHECK(compareVersions("1.999999999999999999999999.0", "1.3.2") > 0);
     if (!failures) std::puts("engine check: all checks passed");
