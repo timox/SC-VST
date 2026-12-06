@@ -1,0 +1,16 @@
+flowchart LR
+    IN(["Entrée de la piste"])
+    OUT(["Sortie de la piste<br/>latence fixe : 64 échantillons"])
+    subgraph VST["Timox SC FX Direct · VST3, dans l’hôte"]
+        ED["Éditeur<br/>fonction { |input, a, b| … }<br/>curseurs nommés · @range · presets"]
+        ENG["scsynth embarqué<br/>libscsynth"]
+        MIX["Dry/Wet"]
+    end
+    LANG["sclang.exe<br/>SuperCollider 3.14.1 installé"]
+    IN --> ENG
+    IN --> MIX
+    ENG --> MIX
+    MIX --> OUT
+    ED -- "Évaluer le code" --> LANG
+    LANG -- "SynthDef compilé" --> ENG
+    ED -. "curseurs et automation" .-> ENG

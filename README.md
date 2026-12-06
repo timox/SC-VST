@@ -19,26 +19,9 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 ## Essayer Direct en une minute
 
-```mermaid
-flowchart LR
-    IN(["Entrée de la piste"])
-    OUT(["Sortie de la piste<br/>latence fixe : 64 échantillons"])
-    subgraph HOST["Hôte : Renoise, Live…"]
-        subgraph VST["Timox SC FX Direct · VST3"]
-            ED["Éditeur<br/>fonction { |input, a, b| … }<br/>curseurs nommés · @range · presets"]
-            ENG["scsynth embarqué<br/>libscsynth"]
-            MIX["Dry/Wet"]
-        end
-    end
-    LANG["sclang.exe<br/>SuperCollider 3.14.1 installé"]
-    IN --> ENG
-    IN --> MIX
-    ENG --> MIX
-    MIX --> OUT
-    ED -- "Évaluer le code" --> LANG
-    LANG -- "SynthDef compilé" --> ENG
-    ED -. "curseurs et automation" .-> ENG
-```
+![Schéma de Direct : la fonction compilée par sclang tourne dans le serveur SuperCollider embarqué, entre l’entrée et la sortie de la piste.](docs/images/schema-direct.png)
+
+<sub>Source : [docs/diagrams/direct.mmd](docs/diagrams/direct.mmd)</sub>
 
 Tout se passe dans le plug-in : `sclang` compile la fonction, puis le serveur SuperCollider embarqué traite le son de la piste. Direct n’utilise pas TimoxVasio.
 
@@ -59,27 +42,9 @@ Pour installer les exemples depuis les sources, exécutez `python install-exampl
 
 ## La piste comme client TimoxVasio
 
-```mermaid
-flowchart LR
-    subgraph HOST["Hôte : Renoise"]
-        TR(["Piste"])
-        subgraph VST["TimoxVasio SC FX · VST3"]
-            MIX["Dry/Wet<br/>Mesurer la latence"]
-        end
-    end
-    RELAY["scfx-relay.exe<br/>client TimoxVasio<br/>« Renoise · Basse »"]
-    subgraph TV["Moteur TimoxVasio"]
-        PATCH["Patchbay"]
-    end
-    EXT["Autres clients<br/>SuperCollider · Ableton · Reaper<br/>sorties physiques"]
-    TR --> MIX
-    MIX == "envoi 1/2" ==> PATCH
-    PATCH == "retour 1/2" ==> MIX
-    PATCH == "câbles" ==> EXT
-    EXT == "câbles" ==> PATCH
-    VST -. "nom de piste · sélection IN/OUT" .-> RELAY
-    RELAY -. "slot · câbles · noms des ports" .-> PATCH
-```
+![Schéma de TimoxVasio SC FX : la piste envoie et reçoit son son par le moteur TimoxVasio, câblé vers d’autres clients ; le relais pilote l’API.](docs/images/schema-timoxvasio-sc-fx.png)
+
+<sub>Source : [docs/diagrams/timoxvasio-sc-fx.mmd](docs/diagrams/timoxvasio-sc-fx.mmd)</sub>
 
 Les traits épais portent l’audio, les pointillés la commande. Le son de la piste passe directement du plug-in au moteur TimoxVasio ; le relais porte l’identité de la piste et pilote l’API, sans toucher au son.
 
@@ -128,7 +93,13 @@ Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Progra
 
 ### Client TimoxVasio de chaque instance
 
+![Séquence du relais : lancé par le plug-in, il charge TimoxVasio.dll, réserve un slot, publie les noms des ports et signale l’état des routes ; l’audio passe directement du plug-in au moteur.](docs/images/schema-relais-client-timoxvasio.png)
+
+<sub>Source : [docs/diagrams/relais-client-timoxvasio.mmd](docs/diagrams/relais-client-timoxvasio.mmd)</sub>
+
 Chaque instance de **TimoxVasio SC FX** est un client TimoxVasio distinct : `scfx-relay.exe`, livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
+
+Les schémas sont générés depuis `docs/diagrams/*.mmd` avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) : `mmdc -i docs/diagrams/<nom>.mmd -o docs/images/schema-<nom>.png -s 2 -b white`.
 
 `test/relay-diff` compare la logique de routage du relais aux scripts PowerShell sur un même état TimoxVasio (PowerShell 7 requis).
 
