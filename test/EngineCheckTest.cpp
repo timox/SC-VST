@@ -12,10 +12,10 @@ int main() {
     CHECK(compareVersions("1.3", "1.3.0") == 0 && compareVersions("1.3.2-test", "1.3.2") == 0);
 
     CHECK(checkEngine(false, "").result == EngineCheck::Result::Unreachable);
-    auto c = checkEngine(true, R"({"apiVersion":"1.1","engine":{"version":"1.3.2","state":"running"}})");
-    CHECK(c.result == EngineCheck::Result::Ready && c.version == "1.3.2");
-    c = checkEngine(true, R"({"engine":{"version":"1.3.1"}})");
-    CHECK(c.result == EngineCheck::Result::TooOld && describe(c).find("1.3.1") != std::string::npos);
+    auto c = checkEngine(true, R"({"apiVersion":"1.1","engine":{"version":"1.3.3-alpha.1","state":"running"}})");
+    CHECK(c.result == EngineCheck::Result::Ready && c.version == "1.3.3-alpha.1");
+    c = checkEngine(true, R"({"engine":{"version":"1.3.2"}})");
+    CHECK(c.result == EngineCheck::Result::TooOld && describe(c).find("1.3.2") != std::string::npos);
     CHECK(checkEngine(true, R"({"engine":{"state":"running"}})").result == EngineCheck::Result::Unknown);
     CHECK(checkEngine(true, "not json").result == EngineCheck::Result::Unreachable);
     CHECK(checkEngine(true, R"({"engine":{"version":"1.4.0-rc1"}})").result == EngineCheck::Result::Ready);

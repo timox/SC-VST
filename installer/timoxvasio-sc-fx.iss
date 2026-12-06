@@ -1,11 +1,11 @@
 ; Build from the payload of the published TimoxVasio SC FX ZIP:
 ;   ISCC /DPayload=<extracted ZIP directory> timoxvasio-sc-fx.iss
-; TimoxVasio SC FX needs SuperCollider 3.14.1 x64 (the same engine as Direct) and TimoxVasio 1.3.2 or
-; later (multi-instance routing API). The wizard checks both and offers to download and run their
+; TimoxVasio SC FX needs SuperCollider 3.14.1 x64 (the same engine as Direct) and TimoxVasio 1.3.3 or
+; later (multi-instance routing and verified plug-in attachment). The wizard checks both and offers to download and run their
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
-  #define Version "1.2.0"
+  #define Version "1.2.1"
 #endif
 #define Bundle Product + ".vst3"
 #ifndef Payload
@@ -62,10 +62,11 @@ const
   ScInstaller = 'SuperCollider-3.14.1_Release-x64-VS-426edf6.exe';
   ScURL = 'https://github.com/supercollider/supercollider/releases/download/Version-3.14.1/';
   ScSHA256 = 'ebb27352978539ad5d0e8bb6707cee10c3c59abcd9acb0c2b2d6221081396f30';
-  TvInstaller = 'TimoxVasio-1.3.2-Setup.exe';
-  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.2/';
-  TvSHA256 = '016f64ccf56de5d41735cd9bf1f2dab14ec479eedc97327c29be01a5cfd079cd';
-  TvMinimum = '1.3.2';
+  TvVersion = '1.3.3-alpha.1';
+  TvInstaller = 'TimoxVasio-1.3.3-alpha.1-Setup.exe';
+  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.3-alpha.1/';
+  TvSHA256 = '13440f87d1fec7ea44884fd3b1fab3835f3bbb377bdaf7d329123f6a678b6733';
+  TvMinimum = '1.3.3';
   TvDriverKey = 'CLSID\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\InprocServer32';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
 var
@@ -88,6 +89,9 @@ var
   DotA, DotB: Integer;
 begin
   Result := 0;
+  { A suffix such as "-alpha.1" is ignored, as in the plug-in: "1.3.3-alpha.1" equals "1.3.3". }
+  if Pos('-', A) > 0 then A := Copy(A, 1, Pos('-', A) - 1);
+  if Pos('-', B) > 0 then B := Copy(B, 1, Pos('-', B) - 1);
   while (Result = 0) and ((A <> '') or (B <> '')) do begin
     DotA := Pos('.', A); DotB := Pos('.', B);
     if DotA = 0 then begin PartA := StrToIntDef(A, 0); A := ''; end
@@ -146,7 +150,7 @@ begin
     DependencyPage.Values[ScIndex] := True;
   end;
   if not HasTimoxVasio then begin
-    TvIndex := DependencyPage.Add('Télécharger et lancer l’installeur de TimoxVasio 1.3.2');
+    TvIndex := DependencyPage.Add('Télécharger et lancer l’installeur de TimoxVasio ' + TvVersion);
     DependencyPage.Values[TvIndex] := True;
   end;
   DownloadPage := CreateDownloadPage('Téléchargement des composants', 'Vérification des fichiers officiels avant leur lancement.', nil);

@@ -10,7 +10,7 @@
 #include <limits>
 
 namespace timox::scfx {
-inline constexpr const char* kMinimumEngine = "1.3.2";   // multi-instance routing API
+inline constexpr const char* kMinimumEngine = "1.3.3";   // multi-instance routing and verified attachment
 
 // Dotted versions compared numerically; a suffix such as "-test" is ignored ("1.3.2-test" == "1.3.2").
 inline int compareVersions(const std::string& a, const std::string& b) {

@@ -133,6 +133,7 @@ private:
     std::string bridgeBirth_;
     std::vector<relay::Cable> cables_;
     std::array<std::string, 2> selection_{"-", "-"};   // IN and OUT keys last applied, "-" = the track
+    std::string ownerStart_;                            // creation time of the host process (ownerPid)
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
     unsigned tick_ = 0, repairTick_ = 0;
@@ -184,11 +185,19 @@ void Relay::publishNames(const json& state) {
     // TimoxVasio appends " · In <channel>" to source names.
     const auto inName = fit(name + (selection_[0] == "-" ? " (IN sur la piste, non utilisé)" : ""));
     const auto outName = fit(name + (selection_[1] == "-" ? " · OUT (résultat sur la piste du DAW)" : " · OUT"));
+    // The relay is a plug-in insert of the host process: TimoxVasio draws it on the host's band and
+    // drops it as soon as this relay, the plug-in process or the DAW exits.
     auto report = [&](const json& client) -> json {
-        return {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")},
-            {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false}}})},
-            {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1}}})},
+        json r = {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")}, {"displayName", fit(name)},
+            {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false},
+                {"hostSide", "replacesTrackInput"}, {"active", selection_[0] != "-"}}})},
+            {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1},
+                {"hostSide", "replacesTrackOutput"}, {"active", selection_[1] != "-"}}})},
             {"routes", json::array()}};
+        if (!ownerStart_.empty())
+            r["attachment"] = {{"kind", "pluginInsert"}, {"transport", "sharedMemory"}, {"label", fit(name)}, {"pluginFormat", "vst3"},
+                {"pluginProcess", {{"processId", opt_.ownerPid}, {"processStart", ownerStart_}}}};
+        return r;
     };
     const auto self = bridge(state);
     if (!self.is_null()) publisher_->set("scfx." + instanceId_, report(self));
@@ -367,8 +376,12 @@ void Relay::runRouter() {
 int Relay::run() {
     std::string result;
     try {
-        session_.owner = OpenProcess(SYNCHRONIZE, FALSE, opt_.ownerPid);
+        session_.owner = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, opt_.ownerPid);
         if (!session_.owner) throw std::runtime_error("Host process unavailable.");
+        // The plug-in process's creation time identifies it to TimoxVasio (attachment.pluginProcess).
+        FILETIME created{}, exited{}, kernel{}, user{};
+        if (GetProcessTimes(session_.owner, &created, &exited, &kernel, &user))
+            ownerStart_ = std::to_string((static_cast<unsigned long long>(created.dwHighDateTime) << 32) | created.dwLowDateTime);
         timox::scfx::logEvent("relay", instanceId_, "demarrage, hote pid " + std::to_string(opt_.ownerPid) + ", " + std::to_string(opt_.rate) + " Hz");
         loadDriver();
         session_.write("status", "Waiting for TimoxVasio...");
