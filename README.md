@@ -17,13 +17,15 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 2. Copiez le **dossier `.vst3` entier** dans `C:\Program Files\Common Files\VST3`. Conservez le sous-dossier `Contents`, qui contient le binaire et les scripts.
 3. Relancez l’analyse des plug-ins dans les préférences de Renoise. Cherchez **Timox** dans la liste des effets, insérez le VST3 sur une piste stéréo et ouvrez son éditeur.
 
-## Essayer Direct en une minute
+## Direct : fonctionnement
 
 ![Schéma de Direct : la fonction compilée par sclang tourne dans le serveur SuperCollider embarqué, entre l’entrée et la sortie de la piste.](docs/images/schema-direct.png)
 
 <sub>Source : [docs/diagrams/direct.mmd](docs/diagrams/direct.mmd)</sub>
 
 Tout se passe dans le plug-in : `sclang` compile la fonction, puis le serveur SuperCollider embarqué traite le son de la piste. Direct n’utilise pas TimoxVasio.
+
+### Premier essai
 
 1. Si vous avez utilisé le ZIP manuel, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
 2. Faites jouer une boucle sur une piste stéréo et ouvrez **Timox SC FX Direct**. Si vous venez d’ajouter des presets, rouvrez la fenêtre de l’effet pour actualiser la liste.
