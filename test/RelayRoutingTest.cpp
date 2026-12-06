@@ -71,6 +71,10 @@ int main() {
     CHECK(decode64(app.key) == "process:555:777" && app.stable[0] == "wasapi:scfx_abc_555_777:input:1");
     CHECK(app.capture["kind"] == "processLoopback" && app.capture["processId"] == 555 && app.capture["processCreationTime"] == "777");
     CHECK(portList({ports[0]}) == "receive\t" + ports[0].key + "\tBitwig.exe slot2 - 1/2");
+    // A process started by the instance (here pid 400, a scsynth child of the relay) is never offered.
+    const auto own = routerPorts(s, std::set<std::uint32_t>{100, 200, 400}, apps, "abc");
+    for (const auto& p : own) CHECK(p.label.find("scsynth.exe") == std::string::npos);
+    CHECK(own.size() == ports.size() - 2);
 
     // Router cables: receive lands on the relay inputs, send leaves its outputs.
     const std::string prefix = "com.timoxvasio.scfx.vst.abc.";

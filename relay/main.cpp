@@ -15,6 +15,7 @@
 
 #include <windows.h>
 #include <objbase.h>
+#include <tlhelp32.h>
 
 #include <chrono>
 #include <filesystem>
@@ -140,6 +141,7 @@ private:
         if (auto payload = relay::switchRoutes(state, old, next)) api_.apply(*payload);
     }
     void refreshApps(const json& state);
+    std::set<std::uint32_t> ownProcesses() const;
     void runRouter();
 };
 
@@ -215,6 +217,19 @@ int Relay::reserve(const json& client) {
     throw std::runtime_error("No free TimoxVasio instance slot.");
 }
 
+// The host, this relay and every process it started: never offered as IN or OUT.
+std::set<std::uint32_t> Relay::ownProcesses() const {
+    std::set<std::uint32_t> own{opt_.ownerPid, GetCurrentProcessId()};
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return own;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (entry.th32ParentProcessID == GetCurrentProcessId()) own.insert(entry.th32ProcessID);
+    CloseHandle(snapshot);
+    return own;
+}
+
 // Windowed processes complete the engine's audio-session list as process-loopback capture sources.
 void Relay::refreshApps(const json& state) {
     apps_ = relay::reportedApps(state);
@@ -264,7 +279,7 @@ void Relay::runRouter() {
             }
             const auto& caps = state.contains("capabilities") ? state["capabilities"] : json::object();
             if (caps.value("wasapiProcessLoopback", false) && tick_++ % 10 == 0) refreshApps(state);
-            auto ports = relay::routerPorts(state, opt_.ownerPid, GetCurrentProcessId(), apps_, instanceId_);
+            auto ports = relay::routerPorts(state, ownProcesses(), apps_, instanceId_);
             session_.write("ports", relay::portList(ports));
             publishNames(state);
             const auto request = session_.read("selection");
