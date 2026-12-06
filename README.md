@@ -1,6 +1,6 @@
 # SC-VST
 
-Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction SuperCollider dans le plug-in, avec le même moteur et le même éditeur. Ils diffèrent par la source et la destination du son : **Direct** traite la piste ; **TimoxVasio SC FX** peut aussi prendre sa source (IN) ou envoyer son résultat (OUT) vers un autre logiciel par [TimoxVasio](https://github.com/timox/TimoxVasio). TimoxVasio SC FX sert de démonstration du principe d’un client TimoxVasio.
+Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction SuperCollider dans le plug-in, avec le même moteur et le même éditeur. Ils diffèrent par la source et la destination du son : **Direct** traite la piste ; **TimoxVasio SC FX** peut aussi prendre sa source (IN) ou envoyer son résultat (OUT) vers un autre logiciel par [TimoxVasio](https://github.com/timox/TimoxVasio). TimoxVasio SC FX sert de démonstration du principe d’un client TimoxVasio : depuis l’hôte, il utilise le routage TimoxVasio sans passer par l’interface principale de TimoxVasio.
 
 | Usage | Plug-in |
 |---|---|
@@ -52,18 +52,27 @@ Pour installer les exemples depuis les sources, exécutez `python install-exampl
 
 ![TimoxVasio SC FX : la fonction SuperCollider prend sa source (IN) et envoie son résultat (OUT) soit sur la piste, soit vers un port TimoxVasio.](docs/images/schema-usage-timoxvasio.png)
 
-L’éditeur est celui de Direct (fonction, curseurs nommés, `@range`, presets, Fiche DSP, Start SC, Évaluer le code). Le cadre **TimoxVasio** en dessous choisit d’où vient le son traité et où va le résultat :
+L’éditeur est celui de Direct (fonction, curseurs nommés, `@range`, presets, Fiche DSP, Start SC, Évaluer le code). Le cadre **TimoxVasio** en dessous choisit d’où vient le son traité (IN) et où va le résultat (OUT). Depuis l’hôte, il utilise ainsi le routage TimoxVasio sans ouvrir l’interface principale de TimoxVasio.
 
-| IN (source de la fonction) | OUT (destination du résultat) | Effet |
-|---|---|---|
-| Piste | Piste | comme Direct |
-| Port TimoxVasio | Piste | le son d’un autre logiciel est traité et arrive sur la piste |
-| Piste | Port TimoxVasio | la piste est traitée et envoyée vers un autre logiciel ; la piste devient muette |
-| Port TimoxVasio | Port TimoxVasio | piste de routage : un logiciel vers un autre, traité par SuperCollider ; la piste est muette |
+### Cas d’usage
+
+![Cas 1 : IN = Piste, OUT = Piste, comme Direct.](docs/images/schema-cas-1-comme-direct.png)
+
+![Cas 2 : IN = port d’Ableton, OUT = Piste ; le son d’Ableton est traité et arrive sur la piste.](docs/images/schema-cas-2-traiter-un-autre-logiciel.png)
+
+![Cas 3 : IN = Piste, OUT = port de Reaper ; la piste est traitée et envoyée à Reaper, elle devient muette.](docs/images/schema-cas-3-envoyer-vers-un-autre-logiciel.png)
+
+![Cas 4 : IN = port d’Ableton, OUT = port de Reaper ; la piste Renoise est muette et ne sert qu’au routage.](docs/images/schema-cas-4-piste-de-routage.png)
+
+Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent tous les ports connus de TimoxVasio.
+
+### Mise en œuvre
 
 Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+
+![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
 
 **Mesurer la latence** envoie un signal de test de 31 échantillons sur OUT et reconnaît sa signature sur IN, inversion de polarité comprise. Il faut donc que IN et OUT soient des ports et que le son revienne de OUT vers IN (par exemple OUT vers un autre logiciel, et IN depuis sa sortie). Un traitement qui déforme fortement cette signature peut empêcher la mesure, et le signal s’entend au bout de la chaîne. Le résultat est affiché ; la latence annoncée à l’hôte reste celle du moteur SuperCollider, comme pour Direct.
 
@@ -106,7 +115,7 @@ Pourquoi un relais : TimoxVasio reconnaît ses clients par processus, alors qu�
 
 Le relais est livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
 
-Sources des schémas dans `docs/diagrams/` : les deux schémas d’usage sont des SVG exportés en PNG à 2× ; la séquence du relais est générée avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i docs/diagrams/relais-client-timoxvasio.mmd -o docs/images/schema-relais-client-timoxvasio.png -s 2 -b white`).
+Sources des schémas dans `docs/diagrams/` : les schémas d’usage sont des SVG exportés en PNG à 2× (les cas d’usage sont générés par `python3 docs/diagrams/usage_cases.py --png`) ; la séquence du relais est générée avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i docs/diagrams/relais-client-timoxvasio.mmd -o docs/images/schema-relais-client-timoxvasio.png -s 2 -b white`).
 
 `test/relay-diff` compare la logique de routage du relais aux scripts PowerShell sur un même état TimoxVasio (PowerShell 7 requis).
 
