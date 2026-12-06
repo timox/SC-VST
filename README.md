@@ -1,6 +1,13 @@
 # SC-VST
 
-Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** pour écrire un effet SuperCollider sur une piste, ou **TimoxVasio SC FX** pour faire de la piste un client TimoxVasio : son envoi et son retour se câblent vers n’importe quelle autre application (SuperCollider, Ableton, Reaper, sorties physiques…).
+Deux effets stéréo VST3 pour Windows x64. Ils diffèrent par l’endroit où le son est traité : **Direct** calcule une fonction SuperCollider dans le plug-in ; **TimoxVasio SC FX** ne calcule rien et relie la piste à [TimoxVasio](https://github.com/timox/TimoxVasio), qui la câble vers un autre logiciel.
+
+| Usage | Plug-in |
+|---|---|
+| Écrire et régler un effet SuperCollider sur la piste | **Direct** |
+| Faire traiter la piste par un autre logiciel (SuperCollider externe, Ableton, Reaper…) et récupérer le résultat | **TimoxVasio SC FX** |
+| Envoyer la piste vers un autre logiciel, ou écouter une autre application sur la piste | **TimoxVasio SC FX** |
+| Mesurer la latence d’un aller-retour par TimoxVasio | **TimoxVasio SC FX** |
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
@@ -19,11 +26,9 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 ## Direct : fonctionnement
 
-![Schéma de Direct : la fonction compilée par sclang tourne dans le serveur SuperCollider embarqué, entre l’entrée et la sortie de la piste.](docs/images/schema-direct.png)
+![Direct : la piste passe par une fonction SuperCollider calculée dans le plug-in, puis revient sur la piste.](docs/images/schema-usage-direct.png)
 
-<sub>Source : [docs/diagrams/direct.mmd](docs/diagrams/direct.mmd)</sub>
-
-Tout se passe dans le plug-in : `sclang` compile la fonction, puis le serveur SuperCollider embarqué traite le son de la piste. Direct n’utilise pas TimoxVasio.
+L’éditeur fait compiler la fonction par `sclang` (SuperCollider installé), puis un serveur SuperCollider embarqué dans le plug-in traite le son de la piste. Direct n’utilise pas TimoxVasio.
 
 ### Premier essai
 
@@ -44,11 +49,7 @@ Pour installer les exemples depuis les sources, exécutez `python install-exampl
 
 ## La piste comme client TimoxVasio
 
-![Schéma de TimoxVasio SC FX : la piste envoie et reçoit son son par le moteur TimoxVasio, câblé vers d’autres clients ; le relais pilote l’API.](docs/images/schema-timoxvasio-sc-fx.png)
-
-<sub>Source : [docs/diagrams/timoxvasio-sc-fx.mmd](docs/diagrams/timoxvasio-sc-fx.mmd)</sub>
-
-Les traits épais portent l’audio, les pointillés la commande. Le son de la piste passe directement du plug-in au moteur TimoxVasio ; le relais porte l’identité de la piste et pilote l’API, sans toucher au son.
+![TimoxVasio SC FX : la piste est envoyée par TimoxVasio vers un autre logiciel, puis revient par le même chemin.](docs/images/schema-usage-timoxvasio.png)
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client à part, nommé d’après l’hôte et la piste (« Renoise · Basse »), avec un envoi (sorties 1/2) et un retour (entrées 1/2). Le traitement se trouve ailleurs : SuperCollider, une piste d’Ableton ou de Reaper, un autre logiciel ou une sortie physique, câblés dans le patchbay de TimoxVasio.
 
@@ -95,13 +96,15 @@ Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Progra
 
 ### Client TimoxVasio de chaque instance
 
+Pourquoi un relais : TimoxVasio reconnaît ses clients par processus, alors qu’un plug-in vit dans le processus de l’hôte. Sans processus propre, toutes les pistes se confondraient avec Renoise. Chaque instance de **TimoxVasio SC FX** lance donc un petit processus, `scfx-relay.exe`, qui la représente auprès de TimoxVasio. Il ne traite pas le son et ignore ce qui se trouve au bout des câbles ; d’où le terme de client agnostique. **Direct** n’en a pas besoin, puisqu’il ne passe pas par TimoxVasio.
+
 ![Séquence du relais : lancé par le plug-in, il charge TimoxVasio.dll, réserve un slot, publie les noms des ports et signale l’état des routes ; l’audio passe directement du plug-in au moteur.](docs/images/schema-relais-client-timoxvasio.png)
 
 <sub>Source : [docs/diagrams/relais-client-timoxvasio.mmd](docs/diagrams/relais-client-timoxvasio.mmd)</sub>
 
-Chaque instance de **TimoxVasio SC FX** est un client TimoxVasio distinct : `scfx-relay.exe`, livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
+Le relais est livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
 
-Les schémas sont générés depuis `docs/diagrams/*.mmd` avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) : `mmdc -i docs/diagrams/<nom>.mmd -o docs/images/schema-<nom>.png -s 2 -b white`.
+Sources des schémas dans `docs/diagrams/` : les deux schémas d’usage sont des SVG exportés en PNG à 2× ; la séquence du relais est générée avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i docs/diagrams/relais-client-timoxvasio.mmd -o docs/images/schema-relais-client-timoxvasio.png -s 2 -b white`).
 
 `test/relay-diff` compare la logique de routage du relais aux scripts PowerShell sur un même état TimoxVasio (PowerShell 7 requis).
 
