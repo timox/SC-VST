@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include <tlhelp32.h>
+#include "../session/Log.h"
 
 #include <chrono>
 #include <filesystem>
@@ -30,7 +31,7 @@ namespace {
 constexpr const char* kDriverName = "TimoxVasio";
 const CLSID kDriverClsid = {0xA4D39126, 0x78CB, 0x4D89, {0x9E, 0x0A, 0x54, 0x49, 0x4D, 0x4F, 0x58, 0x56}};
 
-struct Stopped : std::runtime_error { Stopped() : std::runtime_error("Stopped.") {} };
+struct Stopped : std::runtime_error { explicit Stopped(const char* why = "Stopped.") : std::runtime_error(why) {} };
 using relay::Api;
 using relay::HttpStatus;
 
@@ -55,9 +56,16 @@ class Session {
 public:
     fs::path dir;
     HANDLE owner = nullptr;
+    std::string tag;                       // instance id in the log
+    mutable std::string loggedStatus, loggedRouting;
 
     // Written in place, as the plug-in may hold the file open for reading at any time.
+    // Status, routing flags and the final result also go to the log when they change.
     void write(const char* name, const std::string& text) const {
+        const std::string key = name;
+        if (key == "status" && text != loggedStatus) { loggedStatus = text; timox::scfx::logEvent("relay", tag, "etat : " + text); }
+        if (key == "routing" && text != loggedRouting) { loggedRouting = text; timox::scfx::logEvent("relay", tag, "flux OUT IN : " + text); }
+        if (key == "done") timox::scfx::logEvent("relay", tag, "fin : " + (text.empty() ? std::string("normale") : text));
         HANDLE file = CreateFileW((dir / name).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
             nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) return;
@@ -71,7 +79,8 @@ public:
         return {std::istreambuf_iterator<char>(in), {}};
     }
     void check() const {
-        if (WaitForSingleObject(owner, 0) != WAIT_TIMEOUT || exists("stop")) throw Stopped();
+        if (WaitForSingleObject(owner, 0) != WAIT_TIMEOUT) throw Stopped("Arret : processus hote termine.");
+        if (exists("stop")) throw Stopped("Arret demande par le plug-in.");
     }
     void pause(int slices, int ms = 150) const {
         for (int i = 0; i < slices; ++i) { Sleep(ms); check(); }
@@ -105,6 +114,7 @@ public:
         std::snprintf(n, sizeof n, "%08lx%04x%04x%02x%02x%02x%02x%02x%02x%02x%02x",
             g.Data1, g.Data2, g.Data3, g.Data4[0], g.Data4[1], g.Data4[2], g.Data4[3], g.Data4[4], g.Data4[5], g.Data4[6], g.Data4[7]);
         instanceId_ = n;
+        session_.tag = instanceId_;
         prefix_ = "com.timoxvasio.scfx.vst." + instanceId_ + ".";
         // Same first slot as runtime.ps1: the low 16 bits of the GUID.
         firstSlot_ = 1 + static_cast<int>((g.Data1 & 0xFFFF) % 65535);
@@ -305,10 +315,13 @@ void Relay::runRouter() {
                                                 : relay::routerCables(ports, keys, self, prefix_);
                         switchRoutes(state, cables_, next);
                         cables_ = next; feedback.clear(); last = request; selection_ = keys;
+                        timox::scfx::logEvent("relay", instanceId_, "routes appliquees : " + std::to_string(next.size()) + " cable(s), IN " +
+                            (keys[0] == "-" ? "piste" : "port") + ", OUT " + (keys[1] == "-" ? "piste" : "port"));
                         publishNames(api_.state());
                         state = api_.state();
                     } catch (const std::exception& e) {
                         feedback = e.what();
+                        timox::scfx::logEvent("relay", instanceId_, "echec de l'application des routes : " + feedback);
                         if (feedback.find("CONFIGURATION_CONFLICT") == std::string::npos &&
                             feedback.find("Port absent ou ambigu") == std::string::npos) last = request;
                     }
@@ -318,6 +331,7 @@ void Relay::runRouter() {
             // elsewhere) are requested again, at most every three seconds.
             if (!cables_.empty() && feedback.empty() && ++repairTick_ % 4 == 0 && relay::routesMissing(state, cables_)) {
                 try {
+                    timox::scfx::logEvent("relay", instanceId_, "routes absentes de TimoxVasio, nouvelle demande");
                     switchRoutes(state, cables_, cables_);
                     state = api_.state();
                 } catch (const std::exception& e) {
@@ -355,6 +369,7 @@ int Relay::run() {
     try {
         session_.owner = OpenProcess(SYNCHRONIZE, FALSE, opt_.ownerPid);
         if (!session_.owner) throw std::runtime_error("Host process unavailable.");
+        timox::scfx::logEvent("relay", instanceId_, "demarrage, hote pid " + std::to_string(opt_.ownerPid) + ", " + std::to_string(opt_.rate) + " Hz");
         loadDriver();
         session_.write("status", "Waiting for TimoxVasio...");
         const auto initial = session_.waitFor([&]() -> std::optional<json> {
@@ -378,6 +393,7 @@ int Relay::run() {
         auto self = bridge(api_.state());
         if (relay::field(self, "routingProcessStart") != bridgeBirth_) throw std::runtime_error("ASIO client changed.");
         bridgeSlot_ = reserve(self);
+        timox::scfx::logEvent("relay", instanceId_, "emplacement slot" + std::to_string(bridgeSlot_) + " reserve");
         publisher_ = std::make_unique<relay::Publisher>(api_);
         publishNames(api_.state());
         runRouter();

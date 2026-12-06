@@ -59,7 +59,30 @@ Le moteur les recopie tels quels dans `state.clientRoutings`. Aucune incidence s
 - Quand un canal est `active: false`, le libellé dit où passe le son, par exemple « OUT : reste sur la piste du DAW », au lieu de ports vides.
 - Si l'hôte n'apparaît pas encore comme bloc (il n'utilise pas le pilote TimoxVasio), un bloc hôte minimal, en lecture seule, porteur du rattachement.
 
-### 3. Corrections indépendantes
+### 3. Routes temporaires appartenant à un client
+
+Aujourd'hui, toute configuration appliquée est écrite dans `%LOCALAPPDATA%\TimoxVasio\configuration.json` (`AudioController` → `configurationStore_.Save`), et les endpoints y sont réécrits par nom d'exécutable (`PersistentRoutes::Encode` : `virtual:TimoxVasio:app:scfx-relay.exe:slotN:…`). Les routes d'un relais survivent donc à son processus. Si le DAW plante, elles restent et produisent un bloc « scfx-relay.exe · Process not open ».
+
+Demande : pouvoir marquer des routes comme **temporaires, rattachées au client qui les a créées**, par exemple `"owner": {"processId": …, "processStart": …}` ou `"persist": false` dans `configuration.apply`.
+
+- Elles ne sont jamais écrites dans `configuration.json`.
+- Le moteur les retire de lui-même quand ce client disparaît : processus terminé ou client détaché. C'est déjà le comportement des noms publiés par `client.routing.publish` à la fermeture du WebSocket.
+- Comme le moteur sait quel processus a créé chaque route, plusieurs relais coexistent sans risque : aucun client n'a besoin de nettoyer les routes des autres.
+
+### 4. Identité d'un processus
+
+Les routes enregistrées désignent une application par son nom d'exécutable, avec l'emplacement (`slotN`) s'il y en a un. Un autre processus du même nom hérite donc de ces routes, par exemple un `scsynth.exe` lancé par une autre application que celle qui les a créées. Il faudrait distinguer deux processus du même nom, par exemple par le chemin de l'exécutable, par le processus parent, ou par un emplacement déclaré par le client.
+
+### 5. Retirer un bloc depuis le patchbay
+
+Un bloc « Process not open » (`savedGroups`, `gui/src/App.js`) ou « Saved profile » (`profileGroups`) ne disparaît qu'une fois ses routes ou son profil retirés. Le seul chemin aujourd'hui est caché : clic droit → Configure process… → Remove this configuration….
+
+Demande :
+
+- dans le menu contextuel du bloc (`gui/src/RoutingPatchbay.js`, construction des `items` de `contextNode`), pour les types `saved` et `profile`, une entrée **« Retirer ce bloc… »** qui ouvre la même confirmation et appelle `onRemoveProcessConfiguration` ;
+- en option, une action « Retirer les blocs inactifs » dans la barre d'outils.
+
+### 6. Corrections indépendantes
 
 - Appliquer aux sorties d'un client les noms publiés dans `outputs` (`clientRoutingGraph`), comme pour les entrées.
 - Bridge `processLoopback` : afficher `processName` + L/R plutôt que l'`id`.

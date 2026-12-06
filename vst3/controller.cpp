@@ -6,6 +6,7 @@
 #include "../direct/Declarations.h"
 #endif
 #include "PresetNames.h"
+#include "../session/Log.h"
 #include <uxtheme.h>
 #include <shellapi.h>
 #include <atomic>
@@ -63,7 +64,7 @@ class Editor final : public CPluginView {
         252,253,254,320,321,322,323,324,325,326,327,328,329,330,331,332,333};
     static constexpr int presetIds[]={280,201,202,203,281};
     static constexpr int presetManageIds[]={282,283,284,285,286,287,288,289,290,291,292,294};
-    static constexpr int scIds[]={300,301,208,210,302,207,303};
+    static constexpr int scIds[]={300,301,208,210,302,304,207,303};
 #if SCFX_ROUTING
     static constexpr int vasioIds[]={310,311,315,312,316,262,260,313,314,317};
 #endif
@@ -832,6 +833,18 @@ class Editor final : public CPluginView {
                 if (id==284 && HIWORD(w)==LBN_SELCHANGE) {self->readManaged();return TRUE;}
                 if (id==284 && HIWORD(w)==LBN_DBLCLK) {
                     if (const auto* s=self->managed()) {self->put(201,s->name); self->action(202);}
+                    return TRUE;
+                }
+                if (id==304 && HIWORD(w)==BN_CLICKED) {
+                    // Shared log of the plug-in instances and their relays.
+                    const auto path=logPath();
+                    std::error_code ec;
+                    if (!path.empty() && std::filesystem::exists(path,ec))
+                        ShellExecuteW(nullptr,L"open",path.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+                    else if (!path.empty()) {
+                        std::filesystem::create_directories(path.parent_path(),ec);
+                        ShellExecuteW(nullptr,L"open",path.parent_path().c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+                    }
                     return TRUE;
                 }
                 if (id==302 && HIWORD(w)==BN_CLICKED) {
