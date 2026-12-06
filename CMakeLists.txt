@@ -17,10 +17,13 @@ if(WIN32)
     target_link_libraries(scfx_relay_api_test PRIVATE ws2_32)
 endif()
 add_test(NAME scfx_relay_api COMMAND scfx_relay_api_test)
-# TimoxVasio SC FX insert latency probe (Direct does not use TimoxVasio).
+# TimoxVasio SC FX latency probe, OUT -> ... -> IN (Direct does not use TimoxVasio).
 add_executable(scfx_latency_probe_test test/LatencyProbeTest.cpp)
 target_compile_features(scfx_latency_probe_test PRIVATE cxx_std_17)
 add_test(NAME scfx_latency_probe COMMAND scfx_latency_probe_test)
+add_executable(scfx_engine_check_test test/EngineCheckTest.cpp)
+target_compile_features(scfx_engine_check_test PRIVATE cxx_std_17)
+add_test(NAME scfx_engine_check COMMAND scfx_engine_check_test)
 set(VST3_SDK_ROOT "" CACHE PATH "Steinberg VST3 SDK checkout")
 if(NOT VST3_SDK_ROOT)
     return()
@@ -30,14 +33,18 @@ set(SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "")
 set(SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "")
 add_subdirectory("${VST3_SDK_ROOT}" sdk-build)
 set(public_sdk_SOURCE_DIR "${VST3_SDK_ROOT}/public.sdk")
+# Both editions embed the SuperCollider engine; TimoxVasio SC FX adds the TimoxVasio client around it.
+include(direct/engine.cmake)
 smtg_add_vst3plugin(TimoxScFx PACKAGE_NAME "TimoxVasio SC FX" SOURCES_LIST
     vst3/controller.cpp vst3/processor.cpp vst3/factory.cpp vst3/editor.rc
-    session/Runtime.cpp transport/audio_transport.cpp
+    direct/Runtime.cpp session/Bridge.cpp transport/audio_transport.cpp
     "${public_sdk_SOURCE_DIR}/source/main/dllmain.cpp")
 target_include_directories(TimoxScFx PRIVATE transport)
 target_compile_definitions(TimoxScFx PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_link_libraries(TimoxScFx PRIVATE sdk ole32 ws2_32 shell32 comctl32)
+target_compile_options(TimoxScFx PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
+target_link_libraries(TimoxScFx PRIVATE sdk ole32 ws2_32 shell32 comctl32 winhttp)
 target_compile_features(TimoxScFx PRIVATE cxx_std_17)
+scfx_link_direct_engine(TimoxScFx)
 if(WIN32 AND NOT CMAKE_CONFIGURATION_TYPES)
     set(scfx_binary_dir "${CMAKE_BINARY_DIR}/VST3/${CMAKE_BUILD_TYPE}/TimoxVasio SC FX.vst3/Contents/x86_64-win")
     set_target_properties(TimoxScFx PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${scfx_binary_dir}"
@@ -69,6 +76,9 @@ add_custom_command(TARGET TimoxScFx POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:scfx_relay>" "$<TARGET_FILE_DIR:TimoxScFx>/../Resources/session/" VERBATIM)
 scfx_resources(TimoxScFx session/SystemOverwrites
     session/SystemOverwrites/SessionStartup.sc)
+scfx_resources(TimoxScFx direct direct/compile.scd)
+scfx_resources(TimoxScFx direct/SystemOverwrites
+    session/SystemOverwrites/SessionStartup.sc)
 add_executable(scfx_editor_test test/EditorTest.cpp)
 target_link_libraries(scfx_editor_test PRIVATE sdk_hosting)
 add_test(NAME scfx_router COMMAND powershell.exe -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/test/RouterTest.ps1")
@@ -76,7 +86,6 @@ add_test(NAME scfx_editor COMMAND scfx_editor_test "$<TARGET_FILE:TimoxScFx>")
 
 option(SCFX_BUILD_DIRECT "Build the embedded SuperCollider edition" OFF)
 if(SCFX_BUILD_DIRECT)
-    include(direct/engine.cmake)
     set(PROJECT_VERSION 1.1.4)
     smtg_add_vst3plugin(TimoxScFxDirect PACKAGE_NAME "Timox SC FX Direct" SOURCES_LIST
         vst3/controller.cpp vst3/processor.cpp vst3/factory.cpp vst3/editor.rc direct/Runtime.cpp

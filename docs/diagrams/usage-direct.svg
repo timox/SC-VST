@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="210" viewBox="0 0 900 210" font-family="Segoe UI, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+  </defs>
+  <rect width="900" height="210" fill="#fff"/>
+  <text x="30" y="34" font-size="20" font-weight="600" fill="#222">Timox SC FX Direct : le son est calculé dans le plug-in</text>
+  <rect x="30" y="64" width="150" height="70" rx="10" fill="#f2f2f2" stroke="#888"/>
+  <text x="105" y="104" font-size="16" text-anchor="middle" fill="#222">Piste</text>
+  <rect x="250" y="54" width="400" height="90" rx="10" fill="#e6f4f1" stroke="#2a8c78" stroke-width="2"/>
+  <text x="450" y="90" font-size="17" font-weight="600" text-anchor="middle" fill="#1d5f52">Direct</text>
+  <text x="450" y="116" font-size="14" text-anchor="middle" fill="#1d5f52">votre fonction SuperCollider, calculée sur place</text>
+  <rect x="720" y="64" width="150" height="70" rx="10" fill="#f2f2f2" stroke="#888"/>
+  <text x="795" y="104" font-size="16" text-anchor="middle" fill="#222">Piste</text>
+  <line x1="180" y1="99" x2="248" y2="99" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="650" y1="99" x2="718" y2="99" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="30" y="182" font-size="14" fill="#555">Aucun autre logiciel n’intervient. Latence fixe : 64 échantillons.</text>
+</svg>

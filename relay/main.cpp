@@ -11,6 +11,7 @@
 // File protocol with the plug-in in the session directory: claimed, transport-ready, label, status,
 // routing, ports, selection, chain, stop, done.
 #include "api.h"
+#include "../session/EngineCheck.h"
 
 #include <windows.h>
 #include <objbase.h>
@@ -122,7 +123,7 @@ private:
     std::vector<relay::Cable> cables_;
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
-    unsigned tick_ = 0;
+    unsigned tick_ = 0, repairTick_ = 0;
     std::unique_ptr<relay::Publisher> publisher_;
 
     std::string label() const;
@@ -287,6 +288,16 @@ void Relay::runRouter() {
                     }
                 }
             }
+            // Routes this instance requested but TimoxVasio no longer has (engine restart, deletion
+            // elsewhere) are requested again, at most every three seconds.
+            if (!cables_.empty() && feedback.empty() && ++repairTick_ % 4 == 0 && relay::routesMissing(state, cables_)) {
+                try {
+                    switchRoutes(state, cables_, cables_);
+                    state = api_.state();
+                } catch (const std::exception& e) {
+                    feedback = e.what();
+                }
+            }
             // The plug-in's own cables, then any route the user drew on this client in TimoxVasio.
             auto flags = relay::routingFlags(state, cables_, opt_.rate);
             if (chain && !cables_.empty()) {
@@ -298,7 +309,8 @@ void Relay::runRouter() {
             session_.write("routing", std::to_string(flags[0]) + " " + std::to_string(flags[1]));
             if (!feedback.empty()) session_.write("status", feedback);
             else {
-                std::string status = label() + " | envoi " + (flags[0] ? "on" : "off") + ", retour " + (flags[1] ? "on" : "off");
+                // IN = what reaches the client's inputs (source of the SC function), OUT = its outputs.
+                std::string status = label() + " | IN " + (flags[1] ? "on" : "off") + ", OUT " + (flags[0] ? "on" : "off");
                 if (chain && !cables_.empty() && !complete) status += " | route IN -> OUT indisponible";
                 session_.write("status", status);
             }
@@ -320,9 +332,17 @@ int Relay::run() {
         loadDriver();
         session_.write("status", "Waiting for TimoxVasio...");
         const auto initial = session_.waitFor([&]() -> std::optional<json> {
-            try { auto s = api_.state(); if (!bridge(s).is_null()) return s; } catch (const std::exception&) {}
+            try {
+                auto s = api_.state();
+                if (!bridge(s).is_null()) return s;
+                session_.write("status", "Moteur TimoxVasio lance, en attente de la detection de la piste...");
+            } catch (const std::exception&) {
+                session_.write("status", "Moteur TimoxVasio injoignable (API 127.0.0.1:52525) : lancez TimoxVasio.");
+            }
             return std::nullopt;
-        }, "TimoxVasio engine unavailable.");
+        }, "Moteur TimoxVasio injoignable : lancez TimoxVasio.");
+        const auto engine = timox::scfx::checkEngine(true, initial->dump());
+        if (engine.result == timox::scfx::EngineCheck::Result::TooOld) throw std::runtime_error(timox::scfx::describe(engine));
         const auto rate = relay::number(initial->value("engine", json::object()), "sampleRate", -1);
         if (rate != opt_.rate)
             throw std::runtime_error("DAW rate " + std::to_string(opt_.rate) + " Hz; TimoxVasio rate " + std::to_string(rate) + " Hz.");

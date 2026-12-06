@@ -1,4 +1,5 @@
 #pragma once
+#include "edition.h"
 #include "../dsp/Preset.h"
 #include "base/source/fstreamer.h"
 #include <filesystem>
@@ -15,7 +16,7 @@ inline bool readState(Steinberg::IBStream* stream,Preset& preset) {
     std::string bytes(n,'\0');
     return reader.readRaw(bytes.data(),n)==n && preset.decode(bytes);
 }
-#ifndef SCFX_DIRECT
+#if SCFX_ROUTING
 inline bool validSelection(std::string_view value) {
     auto split=value.find('\n');
     return value.size()<=8192 && split!=value.npos && split>0 && split+1<value.size() &&

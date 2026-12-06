@@ -1,0 +1,18 @@
+sequenceDiagram
+    autonumber
+    participant P as Plug-in<br/>(dans Renoise)
+    participant R as scfx-relay.exe<br/>client TimoxVasio
+    participant T as Moteur TimoxVasio
+    participant U as Patchbay /<br/>autres clients
+    P->>R: lance le relais (un par instance)
+    Note over R: charge et épingle TimoxVasio.dll
+    P->>T: ouvre le canal audio au nom du PID du relais
+    Note over T: détecte le client<br/>(mapping + module chargé)
+    R->>T: réserve un slot (application-instances)
+    P->>R: nom de la piste
+    R->>T: publie les noms des ports « Renoise · Basse »
+    U->>T: câble l'envoi et le retour de la piste
+    R->>T: lit l'état des routes
+    R-->>P: envoi on / retour on
+    P->>T: échange audio (mémoire partagée)
+    Note over P,T: l'audio ne passe jamais par le relais

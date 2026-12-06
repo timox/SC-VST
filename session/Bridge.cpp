@@ -1,8 +1,10 @@
-#include "Runtime.h"
+#include "Bridge.h"
 #include <windows.h>
 #include <objbase.h>
 #include "audio_transport.h"
 #include "LatencyProbe.h"
+#include "EngineCheck.h"
+#include <winhttp.h>
 
 #include <algorithm>
 #include <array>
@@ -80,6 +82,36 @@ void writeInPlace(const fs::path& path,const std::string& data) {
     out.write(data.data(),static_cast<std::streamsize>(data.size()));
 }
 
+// The plug-in only asks the API whether the engine answers (GET /api/v1/state, 1 s timeouts); checking
+// that TimoxVasio is installed is the installer's job.
+EngineCheck queryEngine() {
+    std::string body;
+    bool reachable=false;
+    HINTERNET session=WinHttpOpen(L"TimoxVasio SC FX",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
+    if (session) WinHttpSetTimeouts(session,1000,1000,1000,2000);
+    HINTERNET connection=session?WinHttpConnect(session,L"127.0.0.1",52525,0):nullptr;
+    HINTERNET request=connection?WinHttpOpenRequest(connection,L"GET",L"/api/v1/state",nullptr,WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES,0):nullptr;
+    if (request && WinHttpSendRequest(request,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
+        WinHttpReceiveResponse(request,nullptr)) {
+        DWORD status=0, size=sizeof(status);
+        WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);
+        reachable=status==200;
+        char chunk[8192];
+        while (reachable) {
+            DWORD read=0;
+            if (!WinHttpReadData(request,chunk,sizeof(chunk),&read) || body.size()+read>4194304) {
+                reachable=false;
+                break;
+            }
+            if (!read) break;
+            body.append(chunk,read);
+        }
+    }
+    for (HINTERNET h:{request,connection,session}) if (h) WinHttpCloseHandle(h);
+    return checkEngine(reachable,body);
+}
+
 struct Supervisor {
     Handle job, process;
     DWORD pid{};
@@ -136,12 +168,11 @@ struct Supervisor {
 
 }
 
-struct Runtime::Impl {
+struct Bridge::Impl {
     std::mutex lifecycle;
     mutable std::mutex state;
     std::thread worker;
     std::atomic<bool> stopping{};
-    std::atomic<float> mix{1.f};
     std::atomic<Mapping*> active{};
     std::atomic<unsigned> readers{};
     std::string message{"Stopped."};
@@ -166,10 +197,30 @@ struct Runtime::Impl {
     std::atomic<unsigned long long> missedReturn{}, missedSend{}, skippedInput{};
     LatencyProbe probe;
     std::atomic<unsigned> rate{0};
+    std::atomic<bool> inSelected{false}, outSelected{false};
+    // True while the relay is up and the transport is acknowledged at the right rate. Without it, IN
+    // and OUT fall back to the track: TimoxVasio trouble never takes the SuperCollider effect down.
+    std::atomic<bool> connected{false};
+    static constexpr int kChunk=256;
+    // Audio-thread state of the current host block.
+    struct Block {
+        Mapping* map=nullptr;
+        int frames=0;
+        unsigned sent=0, returned=0;
+        bool ready=false, sending=false, receiving=false, writeOk=false, full=false;
+    } block;
 
     // The relay is this instance's TimoxVasio client; this thread feeds it the IN/OUT selection and the
     // track label, and opens the audio exchange once TimoxVasio reports routes on the client's ports.
+    // A relay that ends (TimoxVasio not started, engine restarted, sample rates differ) is started
+    // again after a pause, as long as the plug-in is active; its last message stays visible meanwhile.
     void run(unsigned rate) {
+        while (!stopping.load()) {
+            session(rate);
+            for (int i=0;i<50 && !stopping.load();++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+    }
+    void session(unsigned rate) {
         try {
             if (instance.empty()) instance=uniqueId();
             Workspace work;
@@ -177,6 +228,10 @@ struct Runtime::Impl {
             writeFile(dir/L"router",{});    // read by the PowerShell fallback: never start SuperCollider
             if (chain) writeFile(dir/L"chain",{});
             unsigned selected=0, labelled=0, step=0;
+            // No relay while the API does not answer: the error stays on screen and the next try is in 5 s.
+            const auto engine=queryEngine();
+            if (engine.result==EngineCheck::Result::Unreachable || engine.result==EngineCheck::Result::TooOld)
+                throw std::runtime_error("Erreur : "+describe(engine));
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
@@ -237,37 +292,44 @@ struct Runtime::Impl {
                     }
                     report(graphStatus);
                 }
-                active.store(!stopping.load() && acknowledged && enabled && map->EngineAttached() &&
-                    map->AudioGenerationAcknowledged() && map->SampleRate()==rate ? map.get() : nullptr);
+                const bool up=!stopping.load() && acknowledged && map->EngineAttached() &&
+                    map->AudioGenerationAcknowledged() && map->SampleRate()==rate;
+                connected.store(up);
+                active.store(up && enabled ? map.get() : nullptr);
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }
-        } catch (const std::exception& e) { report(e.what()); }
+        } catch (const std::exception& e) {
+            connected.store(false);
+            if (!stopping.load()) report(std::string(e.what())+"\r\nNouvel essai dans 5 s.");
+        }
+        connected.store(false);
     }
 };
 
-Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
-Runtime::~Runtime() { stop(); }
+Bridge::Bridge() : impl_(std::make_unique<Impl>()) {}
+Bridge::~Bridge() { stop(); }
 
-// Every mode starts the same client; chain mode lets IN feed OUT directly while the track keeps its sound.
-void Runtime::start(double rate,const std::string&) { launch(rate,{},true); }
-void Runtime::startRouting(double rate) { launch(rate,{},true); }
-void Runtime::startChain(double rate,const std::string&) { launch(rate,{},true,true); }
-void Runtime::selectRoutes(const std::string& selection) {
+void Bridge::startRouting(double rate) { launch(rate,false); }
+void Bridge::startChain(double rate) { launch(rate,true); }
+void Bridge::selectRoutes(const std::string& selection) {
     std::lock_guard<std::mutex> lock(impl_->state);
     impl_->selection=selection;
+    const auto split=selection.find('\n');
+    impl_->inSelected.store(split!=std::string::npos && selection.substr(0,split)!="-");
+    impl_->outSelected.store(split!=std::string::npos && selection.substr(split+1)!="-");
     ++impl_->routeRevision;
 }
-void Runtime::setLabel(const std::string& label) {
+void Bridge::setLabel(const std::string& label) {
     std::lock_guard<std::mutex> lock(impl_->state);
     if (impl_->label==label) return;
     impl_->label=label;
     ++impl_->labelRevision;
 }
-std::string Runtime::ports() const {
+std::string Bridge::ports() const {
     std::lock_guard<std::mutex> lock(impl_->state);
     return impl_->ports;
 }
-void Runtime::launch(double rate,const std::string&,bool,bool chain) {
+void Bridge::launch(double rate,bool chain) {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
     impl_->stopLocked();
     if (!std::isfinite(rate) || rate<1 || rate>768000) { impl_->report("A valid sample rate is required."); return; }
@@ -282,33 +344,30 @@ void Runtime::launch(double rate,const std::string&,bool,bool chain) {
     try { impl_->worker=std::thread(&Impl::run,impl_.get(),static_cast<unsigned>(std::lround(rate))); }
     catch (const std::exception& e) { impl_->report(e.what()); }
 }
-
-void Runtime::stop() {
+void Bridge::stop() {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
     impl_->stopLocked();
     impl_->report("Stopped.");
 }
-
-// Nothing to evaluate: whatever processes the track lives in another TimoxVasio client.
-void Runtime::evaluate(const std::string&) {}
-
-std::string Runtime::status() const {
+std::string Bridge::status() const {
     std::lock_guard<std::mutex> lock(impl_->state);
     auto text=impl_->message;
+    if (!impl_->connected.load() && (impl_->inSelected.load() || impl_->outSelected.load()))
+        text="TimoxVasio indisponible : IN et OUT reviennent a la piste, l'effet SuperCollider continue.\r\n"+text;
     const auto lost=impl_->missedReturn.load(),unsent=impl_->missedSend.load(),skipped=impl_->skippedInput.load();
     if (lost || unsent || skipped)
-        text+=" | Frames: retour manquant "+std::to_string(lost)+", envoi manque "+
+        text+=" | Frames: entree manquante "+std::to_string(lost)+", sortie manquee "+
             std::to_string(unsent)+", anciennes ignorees "+std::to_string(skipped);
     switch (impl_->probe.state()) {
     case LatencyProbe::State::Running: text+="\r\nMesure de latence en cours..."; break;
     case LatencyProbe::State::TimedOut: text+="\r\nMesure : aucun retour de l'impulsion en 1 s."; break;
-    case LatencyProbe::State::Unavailable: text+="\r\nMesure impossible : l'envoi et le retour doivent etre cables."; break;
+    case LatencyProbe::State::Unavailable: text+="\r\nMesure impossible : IN et OUT doivent etre des ports TimoxVasio."; break;
     case LatencyProbe::State::Done: {
         const auto frames=impl_->probe.last();
         const auto hz=impl_->rate.load();
         if (frames>=0 && hz) {
             char ms[32]; std::snprintf(ms,sizeof ms,"%.1f",1000.0*frames/hz);
-            text+="\r\nLatence mesuree : "+std::to_string(frames)+" echantillons ("+ms+" ms), annoncee a l'hote.";
+            text+="\r\nLatence OUT -> IN : "+std::to_string(frames)+" echantillons ("+ms+" ms).";
         }
         break;
     }
@@ -316,70 +375,79 @@ std::string Runtime::status() const {
     }
     return text;
 }
-void Runtime::measureLatency() { impl_->probe.request(); }
-long Runtime::takeLatency() { return impl_->probe.take(); }
-
-void Runtime::setMix(float value) noexcept {
-    if (std::isfinite(value)) impl_->mix.store(std::clamp(value,0.f,1.f),std::memory_order_relaxed);
+void Bridge::measureLatency() { impl_->probe.request(); }
+long Bridge::takeLatency() { return impl_->probe.take(); }
+bool Bridge::connected() const noexcept { return impl_->connected.load(); }
+bool Bridge::inputExternal() const noexcept {
+    return impl_->connected.load() && (impl_->receive.load() || impl_->inSelected.load());
+}
+bool Bridge::outputExternal() const noexcept {
+    return impl_->connected.load() && (impl_->send.load() || impl_->outSelected.load());
 }
 
-void Runtime::process(float* const* input,float* const* output,int frames) noexcept {
-    if (!output || frames<=0) return;
+// One host block: begin, receive (IN), send (OUT), end, all on the audio thread.
+void Bridge::begin(int frames) noexcept {
+    auto& b=impl_->block;
     impl_->readers.fetch_add(1);
-    Mapping* map=impl_->active.load();
-    constexpr int chunk=256;
-    std::array<float,chunk*2> send,receive;
-    const bool ready=map && map->EngineAttached() && map->AudioGenerationAcknowledged();
-    const bool sending=ready && impl_->send.load(), receiving=ready && impl_->receive.load();
-    bool writeOk=sending &&
-        static_cast<unsigned>(frames)<=Mapping::kRingCapacityFrames &&
-        static_cast<unsigned>(frames)<=Mapping::kRingCapacityFrames-map->ClientOutputAvailable();
-    if (ready) {
+    b.map=impl_->active.load();
+    b.frames=frames; b.sent=0; b.returned=0;
+    b.ready=b.map && frames>0 && b.map->EngineAttached() && b.map->AudioGenerationAcknowledged();
+    b.sending=b.ready && impl_->send.load();
+    b.receiving=b.ready && impl_->receive.load();
+    b.writeOk=b.sending && static_cast<unsigned>(frames)<=Mapping::kRingCapacityFrames &&
+        static_cast<unsigned>(frames)<=Mapping::kRingCapacityFrames-b.map->ClientOutputAvailable();
+    if (b.ready) {
         // After a stopped host timeline, skip the backlog accumulated on the independent engine clock.
-        const unsigned keep=static_cast<unsigned>(frames)+map->BlockFrames();
-        unsigned queued=map->ClientInputAvailable();
+        std::array<float,Impl::kChunk*2> scratch;
+        const unsigned keep=static_cast<unsigned>(frames)+b.map->BlockFrames();
+        unsigned queued=b.map->ClientInputAvailable();
         while (queued>keep) {
-            const auto dropped=map->ReadClientInput(receive.data(),(std::min)(queued-keep,static_cast<unsigned>(chunk)));
+            const auto dropped=b.map->ReadClientInput(scratch.data(),(std::min)(queued-keep,static_cast<unsigned>(Impl::kChunk)));
             if (!dropped) break;
-            if (receiving) impl_->skippedInput.fetch_add(dropped,std::memory_order_relaxed);
+            if (b.receiving) impl_->skippedInput.fetch_add(dropped,std::memory_order_relaxed);
             queued-=dropped;
         }
     }
-    const bool externalInput=ready && impl_->receive.load();
-    impl_->probe.begin(sending && receiving,impl_->rate.load());
-    const float mix=impl_->mix.load(std::memory_order_relaxed);
-    const bool wet=receiving && map->ClientInputAvailable()>=static_cast<unsigned>(frames);
-    unsigned sentFrames=0,returnedFrames=0;
+    b.full=b.receiving && b.map->ClientInputAvailable()>=static_cast<unsigned>(frames);
+    impl_->probe.begin(b.sending && b.receiving,impl_->rate.load());
+}
+void Bridge::receive(float* const* into,int frames) noexcept {
+    auto& b=impl_->block;
+    std::array<float,Impl::kChunk*2> data;
     for (int pos=0;pos<frames;) {
-        const int n=(std::min)(frames-pos,chunk);
-        for (int i=0;i<n;++i) {
-            send[2*i]=input && input[0] ? input[0][pos+i] : 0.f;
-            send[2*i+1]=input && input[1] ? input[1][pos+i] : 0.f;
-        }
-        // While a latency measurement runs, the send carries the impulse and the track stays dry.
-        const bool probing=impl_->probe.running();
-        impl_->probe.prepare(send.data(),n);
-        if (writeOk) writeOk=map->WriteClientOutput(send.data(),static_cast<unsigned>(n));
-        if (writeOk) sentFrames+=n;
-        const bool returned=wet && map->ReadClientInput(receive.data(),n)==static_cast<unsigned>(n);
-        if (returned) returnedFrames+=n;
-        impl_->probe.scan(receive.data(),returned,n);
-        // Dry/Wet blends the track with what TimoxVasio returns; an expected but missing return is silence.
-        for (int c=0;c<2;++c) if (output[c]) {
-            for (int i=0;i<n;++i) {
-                const float dry=input && input[c] ? input[c][pos+i] : 0.f;
-                const float back=probing ? dry : returned ? receive[2*i+c] : externalInput ? 0.f : dry;
-                output[c][pos+i]=dry+mix*(back-dry);
-            }
-        }
+        const int n=(std::min)(frames-pos,Impl::kChunk);
+        const bool got=b.full && b.map->ReadClientInput(data.data(),static_cast<unsigned>(n))==static_cast<unsigned>(n);
+        if (got) b.returned+=n;
+        impl_->probe.scan(data.data(),got,n);
+        for (int c=0;c<2;++c) if (into[c])
+            for (int i=0;i<n;++i) into[c][pos+i]=got && !impl_->probe.running() ? data[2*i+c] : 0.f;
         pos+=n;
     }
-    if (sending) impl_->missedSend.fetch_add(frames-sentFrames,std::memory_order_relaxed);
-    if (receiving) impl_->missedReturn.fetch_add(frames-returnedFrames,std::memory_order_relaxed);
-    if (map) {
-        const auto exchanged=(sending && receiving)?(std::min)(sentFrames,returnedFrames):(std::max)(sentFrames,returnedFrames);
-        map->PublishClientExchange(exchanged==static_cast<unsigned>(frames)?exchanged:0);
+}
+void Bridge::send(const float* const* from,int frames) noexcept {
+    auto& b=impl_->block;
+    std::array<float,Impl::kChunk*2> data;
+    for (int pos=0;pos<frames;) {
+        const int n=(std::min)(frames-pos,Impl::kChunk);
+        for (int i=0;i<n;++i) {
+            data[2*i]=from[0] ? from[0][pos+i] : 0.f;
+            data[2*i+1]=from[1] ? from[1][pos+i] : 0.f;
+        }
+        impl_->probe.prepare(data.data(),n);   // a measurement replaces OUT by silence and one impulse
+        if (b.writeOk) b.writeOk=b.map->WriteClientOutput(data.data(),static_cast<unsigned>(n));
+        if (b.writeOk) b.sent+=n;
+        pos+=n;
     }
+}
+void Bridge::end() noexcept {
+    auto& b=impl_->block;
+    if (b.sending) impl_->missedSend.fetch_add(b.frames-b.sent,std::memory_order_relaxed);
+    if (b.receiving) impl_->missedReturn.fetch_add(b.frames-b.returned,std::memory_order_relaxed);
+    if (b.map) {
+        const auto exchanged=(b.sending && b.receiving)?(std::min)(b.sent,b.returned):(std::max)(b.sent,b.returned);
+        b.map->PublishClientExchange(exchanged==static_cast<unsigned>(b.frames)?exchanged:0);
+    }
+    b.map=nullptr;
     impl_->readers.fetch_sub(1);
 }
 }

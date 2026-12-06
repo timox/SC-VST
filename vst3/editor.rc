@@ -4,24 +4,11 @@
 #ifdef SCFX_DIRECT
 101 DIALOGEX 0,0,532,358
 #else
-101 DIALOGEX 0,0,408,162
+101 DIALOGEX 0,0,532,428
 #endif
 STYLE DS_CONTROL | DS_SETFONT | WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN
 FONT 9,"Segoe UI"
 BEGIN
-#ifndef SCFX_DIRECT
- GROUPBOX "IN   ·   Retour dans la piste", -1,6,6,195,44
- COMBOBOX 213,12,24,183,110,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- GROUPBOX "OUT   ·   Envoi de la piste",-1,207,6,195,44
- COMBOBOX 214,213,24,183,110,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
- PUSHBUTTON "Appliquer les ports",215,6,56,86,17
- PUSHBUTTON "Retirer les câbles",210,96,56,80,17
- PUSHBUTTON "Mesurer la latence",260,180,56,86,17
- LTEXT "Dry/Wet",-1,274,60,32,10
- CONTROL "",206,"msctls_trackbar32",TBS_HORZ | WS_TABSTOP,306,56,96,16
- LTEXT "",211,6,80,396,44
- LTEXT "Cette piste est un client TimoxVasio nommé d’après la piste. Câblez-la librement dans le patchbay de TimoxVasio : les sélecteurs ne sont qu’un raccourci. La mesure envoie une impulsion audible au bout de la chaîne ; la latence trouvée est annoncée à l’hôte.",-1,6,128,396,30
-#else
  LTEXT "SC FX   /   DIRECT",250,10,7,128,14
  LTEXT "Preset",-1,148,9,24,10
  COMBOBOX 201,176,6,171,100,CBS_DROPDOWN | WS_VSCROLL | WS_TABSTOP
@@ -67,5 +54,14 @@ BEGIN
  PUSHBUTTON "▶",253,504,299,18,11,BS_OWNERDRAW | NOT WS_VISIBLE
  LTEXT "SC arrêté",236,460,8,62,14,SS_RIGHT
  LTEXT "CPU DSP  —     /     0 UGens",235,301,311,218,16,SS_RIGHT
+#ifndef SCFX_DIRECT
+ GROUPBOX "TimoxVasio   ·   source et destination de la fonction",-1,6,338,520,86
+ LTEXT "IN",-1,14,354,14,10
+ COMBOBOX 213,30,351,218,110,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ LTEXT "OUT",-1,262,354,18,10
+ COMBOBOX 214,284,351,234,110,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+ PUSHBUTTON "Appliquer IN/OUT",215,14,370,82,17,BS_OWNERDRAW
+ PUSHBUTTON "Mesurer la latence",260,14,392,82,17,BS_OWNERDRAW
+ LTEXT "",262,104,370,414,48
 #endif
 END
