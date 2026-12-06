@@ -23,7 +23,7 @@ int main() {
     CHECK(up.routes[1] == "renoise.exe slot2 output 1  ->  scfx-relay.exe abc input 1  (muette)  [SC FX]");
 
     auto old = vasioOverview(true, R"({"engine":{"version":"1.2.0"}})");
-    CHECK(old.reachable && old.routes.empty() && old.engine.find("1.3.2 (API 1.1) ou plus") != std::string::npos);
+    CHECK(old.reachable && old.routes.empty() && old.engine.find("1.3.2 ou plus") != std::string::npos);
     CHECK(!vasioOverview(true, "not json").reachable);
 
     if (!failures) std::puts("vasio overview: all checks passed");

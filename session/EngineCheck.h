@@ -11,7 +11,6 @@
 
 namespace timox::scfx {
 inline constexpr const char* kMinimumEngine = "1.3.2";   // multi-instance routing API
-inline constexpr const char* kMinimumApi = "1.1";        // API of TimoxVasio 1.3.2
 
 // Dotted versions compared numerically; a suffix such as "-test" is ignored ("1.3.2-test" == "1.3.2").
 inline int compareVersions(const std::string& a, const std::string& b) {
@@ -36,7 +35,7 @@ inline int compareVersions(const std::string& a, const std::string& b) {
 
 struct EngineCheck {
     enum class Result { Unreachable, Ready, TooOld, Unknown } result = Result::Unreachable;
-    std::string version, api;
+    std::string version;
 };
 
 // From the HTTP outcome of GET /api/v1/state: reachable means a 200 response was received.
@@ -47,11 +46,7 @@ inline EngineCheck checkEngine(bool reachable, const std::string& body) {
     if (!state.is_object() || !state.contains("engine") || !state["engine"].is_object()) return check;
     if (state["engine"].contains("version") && state["engine"]["version"].is_string())
         check.version = state["engine"]["version"].get<std::string>();
-    if (state.contains("apiVersion") && state["apiVersion"].is_string()) check.api = state["apiVersion"].get<std::string>();
-    // The API version decides: development builds of the engine can carry an older engine.version
-    // (for instance "1.3.0-alpha.2") while serving the 1.1 API that the relay needs.
-    if (!check.api.empty() && compareVersions(check.api, kMinimumApi) >= 0) check.result = EngineCheck::Result::Ready;
-    else if (check.version.empty()) check.result = EngineCheck::Result::Unknown;   // older API: let the relay decide
+    if (check.version.empty()) check.result = EngineCheck::Result::Unknown;   // older API: let the relay decide
     else check.result = compareVersions(check.version, kMinimumEngine) >= 0 ? EngineCheck::Result::Ready
                                                                               : EngineCheck::Result::TooOld;
     return check;
@@ -62,12 +57,11 @@ inline std::string describe(const EngineCheck& check) {
     case EngineCheck::Result::Unreachable:
         return "TimoxVasio injoignable sur 127.0.0.1:52525 : moteur arrete ou non installe. IN et OUT restent sur la piste.";
     case EngineCheck::Result::TooOld:
-        return "TimoxVasio " + check.version + (check.api.empty() ? "" : " (API " + check.api + ")") +
-            " detecte : la version " + kMinimumEngine + " (API " + kMinimumApi + ") ou plus recente est requise.";
+        return "TimoxVasio " + check.version + " detecte : la version " + kMinimumEngine + " ou plus recente est requise.";
     case EngineCheck::Result::Unknown:
         return "TimoxVasio detecte, version non communiquee par l'API.";
     default:
-        return "TimoxVasio " + (check.version.empty() ? std::string("?") : check.version) + (check.api.empty() ? "" : " (API " + check.api + ")") + " detecte.";
+        return "TimoxVasio " + check.version + " detecte.";
     }
 }
 }
