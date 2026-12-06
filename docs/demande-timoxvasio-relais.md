@@ -73,7 +73,19 @@ Demande : pouvoir marquer des routes comme **temporaires, rattachées au client 
 
 Les routes enregistrées désignent une application par son nom d'exécutable, avec l'emplacement (`slotN`) s'il y en a un. Un autre processus du même nom hérite donc de ces routes, par exemple un `scsynth.exe` lancé par une autre application que celle qui les a créées. Il faudrait distinguer deux processus du même nom, par exemple par le chemin de l'exécutable, par le processus parent, ou par un emplacement déclaré par le client.
 
-### 5. Retirer un bloc depuis le patchbay
+### 5. Journaliser l'arrivée et le départ des clients
+
+Le journal du moteur (`%LOCALAPPDATA%\TimoxVasio\logs\engine.log`) n'indique pas quand un client virtuel apparaît ou disparaît. `VasioClientManager` (`engine/src/vasio_client_manager.cpp`) ajoute et retire les clients sans rien écrire. Un bloc qui apparaît puis disparaît du patchbay ne laisse donc aucune trace.
+
+Demande : une ligne `info` (composant `clients`) à chaque ajout et à chaque retrait, avec le PID, le nom du processus, l'emplacement (`routingInstance`) et le motif du retrait. Les trois motifs possibles dans le code actuel :
+
+- processus terminé ;
+- PID réutilisé : la date de création du processus ne correspond plus à celle de la mapping (vers la ligne 143) ;
+- `TimoxVasio.dll` absente du dernier inventaire des modules (vers la ligne 237).
+
+Pour le troisième motif, préciser si l'inventaire a réussi : une liste de modules vide ou incomplète ne devrait pas suffire à retirer un client qui a encore une mapping valide.
+
+### 6. Retirer un bloc depuis le patchbay
 
 Un bloc « Process not open » (`savedGroups`, `gui/src/App.js`) ou « Saved profile » (`profileGroups`) ne disparaît qu'une fois ses routes ou son profil retirés. Le seul chemin aujourd'hui est caché : clic droit → Configure process… → Remove this configuration….
 
@@ -82,7 +94,7 @@ Demande :
 - dans le menu contextuel du bloc (`gui/src/RoutingPatchbay.js`, construction des `items` de `contextNode`), pour les types `saved` et `profile`, une entrée **« Retirer ce bloc… »** qui ouvre la même confirmation et appelle `onRemoveProcessConfiguration` ;
 - en option, une action « Retirer les blocs inactifs » dans la barre d'outils.
 
-### 6. Corrections indépendantes
+### 7. Corrections indépendantes
 
 - Appliquer aux sorties d'un client les noms publiés dans `outputs` (`clientRoutingGraph`), comme pour les entrées.
 - Bridge `processLoopback` : afficher `processName` + L/R plutôt que l'`id`.
