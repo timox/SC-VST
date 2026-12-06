@@ -16,12 +16,20 @@ class Processor final : public Steinberg::Vst::AudioEffect {
 #ifndef SCFX_DIRECT
     Steinberg::uint32 chainMode=0;
     std::string selection="-\n-";
+    // Measured round trip of the TimoxVasio insert, announced to the host for delay compensation.
+    std::atomic<Steinberg::uint32> latency{0};
 #endif
+#ifdef SCFX_DIRECT
     bool routing=false;
+#else
+    bool routing=true;
+#endif
     void restore();
 public:
 #ifdef SCFX_DIRECT
     Steinberg::uint32 PLUGIN_API getLatencySamples() override { return Engine::latency; }
+#else
+    Steinberg::uint32 PLUGIN_API getLatencySamples() override { return latency.load(); }
 #endif
     Processor() {setControllerClass(ControllerUid);}
     static Steinberg::FUnknown* create(void*) {return static_cast<Steinberg::Vst::IAudioProcessor*>(new Processor);}
