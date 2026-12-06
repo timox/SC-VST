@@ -85,6 +85,14 @@ public:
     void pause(int slices, int ms = 150) const {
         for (int i = 0; i < slices; ++i) { Sleep(ms); check(); }
     }
+    // Sleeps until the plug-in asks for something (`request` signalled), the host exits or the
+    // plug-in asks the relay to stop. Nothing is checked in between: no request, no work.
+    // Without the event (plug-in built before it existed), wakes every 750 ms as before.
+    void waitRequest(HANDLE request) const {
+        HANDLE handles[2] = {owner, request};
+        WaitForMultipleObjects(request ? 2 : 1, handles, FALSE, request ? INFINITE : 750);
+        check();
+    }
     template <class F> auto waitFor(F probe, const char* timeoutMessage) const -> decltype(probe()) {
         const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(35);
         do {
@@ -134,9 +142,9 @@ private:
     std::vector<relay::Cable> cables_;
     std::array<std::string, 2> selection_{"-", "-"};   // IN and OUT keys last applied, "-" = the track
     std::string ownerStart_;                            // creation time of the host process (ownerPid)
+    HANDLE requestEvent_ = nullptr, responseEvent_ = nullptr;   // created by the plug-in, see Supervisor
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
-    unsigned tick_ = 0, repairTick_ = 0;
     std::unique_ptr<relay::Publisher> publisher_;
 
     std::string label() const;
@@ -290,65 +298,73 @@ void Relay::refreshApps(const json& state) {
 }
 
 // Router and chain modes: follow the plug-in's IN/OUT selection and report the route state.
+// Event-driven: one pass per request from the plug-in (Appliquer IN/OUT, list of ports, track name,
+// refresh), plus one at start. A pass reads the engine state once, applies a new selection with one
+// configuration.apply and reads the state once more to report what TimoxVasio actually holds. The
+// relay never checks anything on its own: no timer, no repair loop.
 void Relay::runRouter() {
     const bool chain = session_.exists("chain");
-    std::string last, feedback;
-    bool complete = false;
+    std::string last;
+    bool slotChecked = false;
     for (;;) {
         session_.check();
+        std::string feedback;
         try {
             auto state = api_.state();
             const auto self = bridge(state);
             if (self.is_null() || relay::field(self, "routingProcessStart") != bridgeBirth_)
                 throw std::runtime_error("Instance TimoxVasio indisponible.");
-            if (relay::field(self, "routingInstance") != "slot" + std::to_string(bridgeSlot_)) {
-                setInstance(self, bridgeSlot_);
-                session_.pause(1);
-                continue;
+            if (!slotChecked) {
+                if (relay::field(self, "routingInstance") != "slot" + std::to_string(bridgeSlot_)) {
+                    setInstance(self, bridgeSlot_);
+                    session_.pause(1);
+                    continue;
+                }
+                slotChecked = true;
             }
-            const auto& caps = state.contains("capabilities") ? state["capabilities"] : json::object();
-            if (caps.value("wasapiProcessLoopback", false) && tick_++ % 10 == 0) refreshApps(state);
+            const auto request = session_.read("selection");
+            const bool listWanted = session_.exists("ports-request") || apps_.empty();
+            if (listWanted) {
+                std::error_code ec; fs::remove(session_.dir / "ports-request", ec);
+                const auto& caps = state.contains("capabilities") ? state["capabilities"] : json::object();
+                if (caps.value("wasapiProcessLoopback", false)) refreshApps(state);
+            }
             auto ports = relay::routerPorts(state, ownProcesses(), apps_, instanceId_);
             session_.write("ports", relay::portList(ports));
-            publishNames(state);
-            const auto request = session_.read("selection");
             if (!request.empty() && request != last) {
                 std::vector<std::string> parts;
                 size_t start = 0;
                 for (size_t nl; (nl = request.find('\n', start)) != std::string::npos; start = nl + 1) parts.push_back(request.substr(start, nl - start));
                 parts.push_back(request.substr(start));
                 if (parts.size() == 3) {
-                    try {
-                        const std::array<std::string, 2> keys{parts[1], parts[2]};
-                        const auto next = chain ? relay::chainCables(ports, keys, self, nullptr, prefix_)
-                                                : relay::routerCables(ports, keys, self, prefix_);
-                        switchRoutes(state, cables_, next);
-                        cables_ = next; feedback.clear(); last = request; selection_ = keys;
-                        timox::scfx::logEvent("relay", instanceId_, "routes appliquees : " + std::to_string(next.size()) + " cable(s), IN " +
-                            (keys[0] == "-" ? "piste" : "port") + ", OUT " + (keys[1] == "-" ? "piste" : "port"));
-                        publishNames(api_.state());
-                        state = api_.state();
-                    } catch (const std::exception& e) {
-                        feedback = e.what();
-                        timox::scfx::logEvent("relay", instanceId_, "echec de l'application des routes : " + feedback);
-                        if (feedback.find("CONFIGURATION_CONFLICT") == std::string::npos &&
-                            feedback.find("Port absent ou ambigu") == std::string::npos) last = request;
+                    const std::array<std::string, 2> keys{parts[1], parts[2]};
+                    // A conflict means the state read just before is stale: read it again and retry once.
+                    for (int attempt = 0; attempt < 2; ++attempt) {
+                        try {
+                            const auto next = chain ? relay::chainCables(ports, keys, self, nullptr, prefix_)
+                                                    : relay::routerCables(ports, keys, self, prefix_);
+                            switchRoutes(state, cables_, next);
+                            cables_ = next; selection_ = keys;
+                            timox::scfx::logEvent("relay", instanceId_, "routes appliquees : " + std::to_string(next.size()) + " cable(s), IN " +
+                                (keys[0] == "-" ? "piste" : "port") + ", OUT " + (keys[1] == "-" ? "piste" : "port"));
+                            feedback.clear();
+                            break;
+                        } catch (const std::exception& e) {
+                            feedback = e.what();
+                            if (attempt || feedback.find("CONFIGURATION_CONFLICT") == std::string::npos) break;
+                            state = api_.state();
+                            ports = relay::routerPorts(state, ownProcesses(), apps_, instanceId_);
+                        }
                     }
+                    last = request;     // a failed request is shown, and applied again only when the user asks
+                    if (!feedback.empty()) timox::scfx::logEvent("relay", instanceId_, "echec de l'application des routes : " + feedback);
+                    state = api_.state();   // what TimoxVasio now holds
                 }
             }
-            // Routes this instance requested but TimoxVasio no longer has (engine restart, deletion
-            // elsewhere) are requested again, at most every three seconds.
-            if (!cables_.empty() && feedback.empty() && ++repairTick_ % 4 == 0 && relay::routesMissing(state, cables_)) {
-                try {
-                    timox::scfx::logEvent("relay", instanceId_, "routes absentes de TimoxVasio, nouvelle demande");
-                    switchRoutes(state, cables_, cables_);
-                    state = api_.state();
-                } catch (const std::exception& e) {
-                    feedback = e.what();
-                }
-            }
+            publishNames(state);        // sent only when the names changed
             // The plug-in's own cables, then any route the user drew on this client in TimoxVasio.
             auto flags = relay::routingFlags(state, cables_, opt_.rate);
+            bool complete = true;
             if (chain && !cables_.empty()) {
                 complete = relay::chainComplete(state, cables_, opt_.rate);
                 if (!complete) flags = {0, 0};
@@ -360,6 +376,7 @@ void Relay::runRouter() {
             else {
                 // IN = what reaches the client's inputs (source of the SC function), OUT = its outputs.
                 std::string status = label() + " | IN " + (flags[1] ? "on" : "off") + ", OUT " + (flags[0] ? "on" : "off");
+                if (!cables_.empty() && relay::routesMissing(state, cables_)) status += " | routes absentes de TimoxVasio : Appliquer IN/OUT";
                 if (chain && !cables_.empty() && !complete) status += " | route IN -> OUT indisponible";
                 session_.write("status", status);
             }
@@ -369,7 +386,8 @@ void Relay::runRouter() {
             session_.write("routing", "0 0");
             session_.write("status", e.what());
         }
-        session_.pause(5);
+        if (responseEvent_) SetEvent(responseEvent_);
+        session_.waitRequest(requestEvent_);
     }
 }
 
@@ -382,6 +400,11 @@ int Relay::run() {
         FILETIME created{}, exited{}, kernel{}, user{};
         if (GetProcessTimes(session_.owner, &created, &exited, &kernel, &user))
             ownerStart_ = std::to_string((static_cast<unsigned long long>(created.dwHighDateTime) << 32) | created.dwLowDateTime);
+        // Requests from the plug-in and answers to it: two events named after this process, created by
+        // the plug-in before it resumed us.
+        const auto events = L"Local\\scfx-relay-" + std::to_wstring(GetCurrentProcessId());
+        requestEvent_ = OpenEventW(SYNCHRONIZE, FALSE, (events + L"-request").c_str());
+        responseEvent_ = OpenEventW(EVENT_MODIFY_STATE, FALSE, (events + L"-response").c_str());
         timox::scfx::logEvent("relay", instanceId_, "demarrage, hote pid " + std::to_string(opt_.ownerPid) + ", " + std::to_string(opt_.rate) + " Hz");
         loadDriver();
         session_.write("status", "Waiting for TimoxVasio...");

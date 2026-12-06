@@ -15,6 +15,7 @@
 #include "../session/VasioOverview.h"
 #include <mutex>
 #include <thread>
+#include <condition_variable>
 #endif
 #include "state.h"
 #include "public.sdk/source/common/pluginview.h"
@@ -80,7 +81,7 @@ class Editor final : public CPluginView {
         for (int id:scIds) show(id,next==2);
 #if SCFX_ROUTING
         for (int id:vasioIds) show(id,next==3);
-        if (next==3) refreshNow=true;
+        if (next==3) {requestOverview(); ctl->sendMessageID("route-refresh");}
 #endif
         if (next==0) {
             for (int id:principalIds) show(id,true);
@@ -659,9 +660,13 @@ class Editor final : public CPluginView {
     }
 #endif
 #if SCFX_ROUTING
-    // TimoxVasio tab: GET /api/v1/state off the UI thread, every 2 s while the tab is shown.
+    // TimoxVasio tab: one GET /api/v1/state off the UI thread when the tab opens or Actualiser is
+    // clicked. Never on a timer.
     std::thread poller;
     std::atomic<bool> quit{false}, refreshNow{false};
+    std::mutex wakeMutex;
+    std::condition_variable wake;
+    void requestOverview() { {std::lock_guard<std::mutex> lock(wakeMutex); refreshNow=true;} wake.notify_all(); }
     std::mutex overviewMutex;
     VasioOverview overview;
     bool overviewFresh=false;
@@ -670,18 +675,19 @@ class Editor final : public CPluginView {
         quit=false;
         poller=std::thread([this] {
             while (!quit) {
-                if (top==3 || refreshNow.exchange(false)) {
+                if (refreshNow.exchange(false)) {
                     std::string body;
                     const bool reachable=fetchVasioState(body);
                     auto next=vasioOverview(reachable,body);
                     std::lock_guard<std::mutex> lock(overviewMutex);
                     overview=std::move(next); overviewFresh=true;
                 }
-                for (int i=0;i<20 && !quit && !refreshNow;++i) Sleep(100);
+                std::unique_lock<std::mutex> lock(wakeMutex);
+                wake.wait(lock,[this] { return quit.load() || refreshNow.load(); });
             }
         });
     }
-    void stopPolling() {quit=true; if (poller.joinable()) poller.join();}
+    void stopPolling() { {std::lock_guard<std::mutex> lock(wakeMutex); quit=true;} wake.notify_all(); if (poller.joinable()) poller.join(); }
     void showOverview() {
         VasioOverview view;
         {
@@ -857,7 +863,8 @@ class Editor final : public CPluginView {
                 }
 #if SCFX_ROUTING
                 if (id==313 && HIWORD(w)==BN_CLICKED) {self->put(317,openVasioApplication());return TRUE;}
-                if (id==314 && HIWORD(w)==BN_CLICKED) {self->refreshNow=true;return TRUE;}
+                if (id==314 && HIWORD(w)==BN_CLICKED) {self->requestOverview(); self->ctl->sendMessageID("route-refresh");return TRUE;}
+                if ((id==213 || id==214) && HIWORD(w)==CBN_DROPDOWN) {self->ctl->sendMessageID("route-refresh");return TRUE;}
                 if (id==260 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;

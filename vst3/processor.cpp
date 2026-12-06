@@ -178,6 +178,9 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         }
         return kResultOk;
     }
+    // The user opened a port list or asked to refresh: the relay lists the ports once (and a relay
+    // that failed is started again).
+    if (action=="route-refresh") {bridge.refresh(); return kResultOk;}
     if (action=="route-list") {
         auto reply=owned(allocateMessage());
         if (!reply) return kResultFalse;

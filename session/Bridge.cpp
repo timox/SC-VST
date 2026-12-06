@@ -9,6 +9,7 @@
 #include <winhttp.h>
 
 #include <algorithm>
+#include <condition_variable>
 #include <cwctype>
 #include <array>
 #include <atomic>
@@ -95,6 +96,8 @@ EngineCheck queryEngine() {
 
 struct Supervisor {
     Handle job, process;
+    // Requests to the relay and its answers. Created before the relay runs, named after its PID.
+    Handle request, response;
     DWORD pid{};
     fs::path dir;
     explicit Supervisor(const fs::path& work,const std::wstring& id,unsigned rate) : dir(work) {
@@ -132,14 +135,21 @@ struct Supervisor {
         thread.value=pi.hThread;
         process.value=pi.hProcess;
         pid=pi.dwProcessId;
+        const auto events=L"Local\\scfx-relay-"+std::to_wstring(pid);
+        request.value=CreateEventW(nullptr,FALSE,FALSE,(events+L"-request").c_str());
+        response.value=CreateEventW(nullptr,FALSE,FALSE,(events+L"-response").c_str());
         if (!AssignProcessToJobObject(job.value,process.value) || ResumeThread(thread.value)==DWORD(-1)) {
             TerminateProcess(process.value,1);
             throw std::runtime_error("Cannot start isolated SC supervisor.");
         }
     }
+    void ask() const { if (request.value) SetEvent(request.value); }
+    // True once per answer of the relay.
+    bool answered() const { return response.value && WaitForSingleObject(response.value,0)==WAIT_OBJECT_0; }
     ~Supervisor() {
         if (!process.value || WaitForSingleObject(process.value,0)!=WAIT_TIMEOUT) return;
         try { writeFile(dir/L"stop",{}); } catch (...) {}
+        ask();
         if (WaitForSingleObject(process.value,12000)==WAIT_TIMEOUT) {
             TerminateJobObject(job.value,1);
             WaitForSingleObject(process.value,1000);
@@ -173,12 +183,17 @@ struct Bridge::Impl {
     }
     void log(const std::string& text) const { logEvent("vst",tag(),text); }
     void stopLocked() {
-        stopping.store(true);
+        { std::lock_guard<std::mutex> lock(state); stopping.store(true); }
+        retry.notify_all();
         active.store(nullptr);
         if (worker.joinable()) worker.join();
     }
 
     std::string ports, selection="-\n-";
+    // Set by a user action (Appliquer IN/OUT, list opened, Actualiser): ask the relay once, or start
+    // a new relay after a failure. Nothing is retried on a timer.
+    bool listRequested=false, retryRequested=false;
+    std::condition_variable retry;
     bool chain=false;
     unsigned routeRevision{1};
     std::atomic<bool> receive{true}, send{true};
@@ -205,7 +220,10 @@ struct Bridge::Impl {
     void run(unsigned rate) {
         while (!stopping.load()) {
             session(rate);
-            for (int i=0;i<50 && !stopping.load();++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            // After a failure, a new relay starts only when the user asks (or the host reactivates us).
+            std::unique_lock<std::mutex> lock(state);
+            retryRequested=false;
+            retry.wait(lock,[this] { return stopping.load() || retryRequested; });
         }
     }
     void session(unsigned rate) {
@@ -215,7 +233,7 @@ struct Bridge::Impl {
             const auto& dir=work.path;
             writeFile(dir/L"router",{});    // read by the PowerShell fallback: never start SuperCollider
             if (chain) writeFile(dir/L"chain",{});
-            unsigned selected=0, labelled=0, step=0;
+            unsigned selected=0, labelled=0;
             // No relay while the API does not answer: the error stays on screen and the next try is in 5 s.
             const auto engine=queryEngine();
             if (engine.result==EngineCheck::Result::Unreachable || engine.result==EngineCheck::Result::TooOld)
@@ -261,23 +279,25 @@ struct Bridge::Impl {
                     log("transport : moteur pret");
                 }
                 {
+                    // Something to tell the relay: write it, then wake it once.
                     std::lock_guard<std::mutex> lock(state);
-                    if (labelled!=labelRevision) { writeInPlace(dir/L"label",label); labelled=labelRevision; }
+                    bool changed=false;
+                    if (labelled!=labelRevision) { writeInPlace(dir/L"label",label); labelled=labelRevision; changed=true; }
                     if (selected!=routeRevision) {
                         writeFile(dir/L"selection",std::to_string(routeRevision)+"\n"+selection);
-                        selected=routeRevision;
+                        selected=routeRevision; changed=true;
                     }
+                    if (listRequested) { writeFile(dir/L"ports-request",{}); listRequested=false; changed=true; }
+                    if (changed) supervisor.ask();
                 }
-                if (step++%5==0) {
+                // Read the relay's files only when it has answered.
+                if (supervisor.answered()) {
                     const auto status=readText(dir/L"status");
                     if (!status.empty() && status!=graphStatus) log("etat du relais : "+status);
                     if (!status.empty()) graphStatus=status;
-                    std::error_code ec;
-                    const auto stamp=fs::last_write_time(dir/L"routing",ec);
                     const auto flags=readText(dir/L"routing");
-                    const bool fresh=!ec && fs::file_time_type::clock::now()-stamp<std::chrono::seconds(6);
-                    send.store(fresh && (flags=="1 1" || flags=="1 0"));
-                    receive.store(fresh && (flags=="1 1" || flags=="0 1"));
+                    send.store(flags=="1 1" || flags=="1 0");
+                    receive.store(flags=="1 1" || flags=="0 1");
                     enabled=send.load() || receive.load();
                     std::ifstream in(dir/L"ports",std::ios::binary);
                     if (in) {
@@ -296,8 +316,8 @@ struct Bridge::Impl {
             }
         } catch (const std::exception& e) {
             connected.store(false);
-            log(std::string("session terminee : ")+e.what()+(stopping.load()?" (arret demande)":", nouvel essai dans 5 s"));
-            if (!stopping.load()) report(std::string(e.what())+"\r\nNouvel essai dans 5 s.");
+            log(std::string("session terminee : ")+e.what()+(stopping.load()?" (arret demande)":""));
+            if (!stopping.load()) report(std::string(e.what())+"\r\nAppliquer IN/OUT ou Actualiser pour reessayer.");
         }
         connected.store(false);
     }
@@ -315,6 +335,14 @@ void Bridge::selectRoutes(const std::string& selection) {
     impl_->inSelected.store(split!=std::string::npos && selection.substr(0,split)!="-");
     impl_->outSelected.store(split!=std::string::npos && selection.substr(split+1)!="-");
     ++impl_->routeRevision;
+    impl_->retryRequested=true;
+    impl_->retry.notify_all();
+}
+void Bridge::refresh() {
+    std::lock_guard<std::mutex> lock(impl_->state);
+    impl_->listRequested=true;
+    impl_->retryRequested=true;
+    impl_->retry.notify_all();
 }
 void Bridge::setLabel(const std::string& label) {
     std::lock_guard<std::mutex> lock(impl_->state);

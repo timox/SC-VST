@@ -18,6 +18,7 @@ public:
     void stop();
     // "<revision>\n<IN key>\n<OUT key>"; "-" keeps the track as source or destination.
     void selectRoutes(const std::string& selection);
+    void refresh();                            // user asked: list the ports again, or retry after a failure
     std::string ports() const;
     std::string status() const;
     void setLabel(const std::string& label);   // host and track name shown in TimoxVasio
