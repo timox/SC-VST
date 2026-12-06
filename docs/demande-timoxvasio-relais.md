@@ -161,7 +161,7 @@ Le fichier `docs/timoxvasio/timoxvasio-clients-log-et-retirer-bloc.patch` a ét�
 Depuis la racine du dépôt TimoxVasio :
 
 ```powershell
-git apply --3way C:\cheminers	imoxvasio-clients-log-et-retirer-bloc.patch
+git apply --3way C:\chemin\vers\timoxvasio-clients-log-et-retirer-bloc.patch
 git diff --stat          # 4 fichiers, +44 lignes
 ```
 
