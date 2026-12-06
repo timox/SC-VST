@@ -17,9 +17,11 @@ int main() {
     c = checkEngine(true, R"({"engine":{"version":"1.3.1"}})");
     CHECK(c.result == EngineCheck::Result::TooOld && describe(c).find("1.3.1") != std::string::npos);
     CHECK(checkEngine(true, R"({"engine":{"state":"running"}})").result == EngineCheck::Result::Unknown);
-    CHECK(checkEngine(true, "not json").result == EngineCheck::Result::Unknown);
+    CHECK(checkEngine(true, "not json").result == EngineCheck::Result::Unreachable);
     CHECK(checkEngine(true, R"({"engine":{"version":"1.4.0-rc1"}})").result == EngineCheck::Result::Ready);
 
+    CHECK(checkEngine(true, "{}").result == EngineCheck::Result::Unreachable);
+    CHECK(compareVersions("1.999999999999999999999999.0", "1.3.2") > 0);
     if (!failures) std::puts("engine check: all checks passed");
     return failures ? 1 : 0;
 }

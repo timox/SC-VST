@@ -7,6 +7,7 @@
 // own version, which matches the product version in TimoxVasio 1.3.2 but could diverge later.
 #include "../third_party/nlohmann/json.hpp"
 #include <string>
+#include <limits>
 
 namespace timox::scfx {
 inline constexpr const char* kMinimumEngine = "1.3.2";   // multi-instance routing API
@@ -17,7 +18,11 @@ inline int compareVersions(const std::string& a, const std::string& b) {
     while (i < a.size() || j < b.size()) {
         auto part = [](const std::string& s, size_t& k) {
             long v = 0;
-            while (k < s.size() && s[k] >= '0' && s[k] <= '9') v = v * 10 + (s[k++] - '0');
+            while (k < s.size() && s[k] >= '0' && s[k] <= '9') {
+                const int digit = s[k++] - '0';
+                const long limit = (std::numeric_limits<long>::max)();
+                v = v > (limit - digit) / 10 ? limit : v * 10 + digit;
+            }
             while (k < s.size() && s[k] != '.') ++k;   // skip a non-numeric suffix up to the next dot
             if (k < s.size()) ++k;
             return v;
@@ -38,8 +43,8 @@ inline EngineCheck checkEngine(bool reachable, const std::string& body) {
     EngineCheck check;
     if (!reachable) return check;
     const auto state = nlohmann::json::parse(body, nullptr, false);
-    if (state.is_object() && state.contains("engine") && state["engine"].is_object() &&
-        state["engine"].contains("version") && state["engine"]["version"].is_string())
+    if (!state.is_object() || !state.contains("engine") || !state["engine"].is_object()) return check;
+    if (state["engine"].contains("version") && state["engine"]["version"].is_string())
         check.version = state["engine"]["version"].get<std::string>();
     if (check.version.empty()) check.result = EngineCheck::Result::Unknown;   // older API: let the relay decide
     else check.result = compareVersions(check.version, kMinimumEngine) >= 0 ? EngineCheck::Result::Ready
