@@ -24,7 +24,9 @@ public:
     void measureLatency();                     // round trip OUT -> ... -> IN, in frames
     long takeLatency();                        // new measurement once, or -1
 
-    // Audio thread. IN or OUT is external when a TimoxVasio port is selected or routed to the client.
+    bool connected() const noexcept;           // relay up, transport acknowledged at the project rate
+    // Audio thread. IN or OUT is external when a TimoxVasio port is selected or routed to the client,
+    // and only while connected: otherwise both fall back to the track.
     bool inputExternal() const noexcept;
     bool outputExternal() const noexcept;
     void begin(int frames) noexcept;

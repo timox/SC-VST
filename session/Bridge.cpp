@@ -80,6 +80,15 @@ void writeInPlace(const fs::path& path,const std::string& data) {
     out.write(data.data(),static_cast<std::streamsize>(data.size()));
 }
 
+// The TimoxVasio ASIO driver registers its COM class; without it there is no engine to talk to.
+bool driverInstalled() {
+    HKEY key=nullptr;
+    const auto found=RegOpenKeyExW(HKEY_CLASSES_ROOT,L"CLSID\\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\\InprocServer32",
+        0,KEY_READ|KEY_WOW64_64KEY,&key)==ERROR_SUCCESS;
+    if (key) RegCloseKey(key);
+    return found;
+}
+
 struct Supervisor {
     Handle job, process;
     DWORD pid{};
@@ -166,6 +175,9 @@ struct Bridge::Impl {
     LatencyProbe probe;
     std::atomic<unsigned> rate{0};
     std::atomic<bool> inSelected{false}, outSelected{false};
+    // True while the relay is up and the transport is acknowledged at the right rate. Without it, IN
+    // and OUT fall back to the track: TimoxVasio trouble never takes the SuperCollider effect down.
+    std::atomic<bool> connected{false};
     static constexpr int kChunk=256;
     // Audio-thread state of the current host block.
     struct Block {
@@ -193,6 +205,8 @@ struct Bridge::Impl {
             writeFile(dir/L"router",{});    // read by the PowerShell fallback: never start SuperCollider
             if (chain) writeFile(dir/L"chain",{});
             unsigned selected=0, labelled=0, step=0;
+            if (!driverInstalled())
+                throw std::runtime_error("TimoxVasio n'est pas installe (pilote ASIO absent).");
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
@@ -253,13 +267,17 @@ struct Bridge::Impl {
                     }
                     report(graphStatus);
                 }
-                active.store(!stopping.load() && acknowledged && enabled && map->EngineAttached() &&
-                    map->AudioGenerationAcknowledged() && map->SampleRate()==rate ? map.get() : nullptr);
+                const bool up=!stopping.load() && acknowledged && map->EngineAttached() &&
+                    map->AudioGenerationAcknowledged() && map->SampleRate()==rate;
+                connected.store(up);
+                active.store(up && enabled ? map.get() : nullptr);
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }
         } catch (const std::exception& e) {
+            connected.store(false);
             if (!stopping.load()) report(std::string(e.what())+"\r\nNouvel essai dans 5 s.");
         }
+        connected.store(false);
     }
 };
 
@@ -309,6 +327,8 @@ void Bridge::stop() {
 std::string Bridge::status() const {
     std::lock_guard<std::mutex> lock(impl_->state);
     auto text=impl_->message;
+    if (!impl_->connected.load() && (impl_->inSelected.load() || impl_->outSelected.load()))
+        text="TimoxVasio indisponible : IN et OUT reviennent a la piste, l'effet SuperCollider continue.\r\n"+text;
     const auto lost=impl_->missedReturn.load(),unsent=impl_->missedSend.load(),skipped=impl_->skippedInput.load();
     if (lost || unsent || skipped)
         text+=" | Frames: entree manquante "+std::to_string(lost)+", sortie manquee "+
@@ -332,8 +352,13 @@ std::string Bridge::status() const {
 }
 void Bridge::measureLatency() { impl_->probe.request(); }
 long Bridge::takeLatency() { return impl_->probe.take(); }
-bool Bridge::inputExternal() const noexcept { return impl_->receive.load() || impl_->inSelected.load(); }
-bool Bridge::outputExternal() const noexcept { return impl_->send.load() || impl_->outSelected.load(); }
+bool Bridge::connected() const noexcept { return impl_->connected.load(); }
+bool Bridge::inputExternal() const noexcept {
+    return impl_->connected.load() && (impl_->receive.load() || impl_->inSelected.load());
+}
+bool Bridge::outputExternal() const noexcept {
+    return impl_->connected.load() && (impl_->send.load() || impl_->outSelected.load());
+}
 
 // One host block: begin, receive (IN), send (OUT), end, all on the audio thread.
 void Bridge::begin(int frames) noexcept {

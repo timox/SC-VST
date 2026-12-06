@@ -70,11 +70,17 @@ Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent t
 
 Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
 
-Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Si TimoxVasio n’est pas lancé ou redémarre, le plug-in réessaie de lui-même toutes les quelques secondes et repose ses routes. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Si TimoxVasio n’est pas lancé ou redémarre, le plug-in réessaie de lui-même toutes les quelques secondes et repose ses routes.
+
+Le plug-in vérifie la présence de TimoxVasio et l’indique dans ce cadre : pilote absent (« TimoxVasio n’est pas installé »), moteur arrêté (« Moteur TimoxVasio injoignable : lancez TimoxVasio »), ou piste en attente de détection. Tant que TimoxVasio est absent ou défaillant, IN et OUT reviennent à la piste et l’effet SuperCollider continue : le plug-in se comporte comme Direct au lieu de passer en erreur. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
 
 **Mesurer la latence** envoie un signal de test de 31 échantillons sur OUT et reconnaît sa signature sur IN, inversion de polarité comprise. Il faut donc que IN et OUT soient des ports et que le son revienne de OUT vers IN (par exemple OUT vers un autre logiciel, et IN depuis sa sortie). Un traitement qui déforme fortement cette signature peut empêcher la mesure, et le signal s’entend au bout de la chaîne. Le résultat est affiché ; la latence annoncée à l’hôte reste celle du moteur SuperCollider, comme pour Direct.
+
+### Installation de TimoxVasio SC FX
+
+L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCollider 3.14.1 x64 et TimoxVasio 1.3.2 ou plus récent. Pour chaque composant absent ou trop ancien, il propose de télécharger l’installeur officiel, en vérifie la somme SHA-256, puis le lance. On peut décocher un composant pour l’installer plus tard. Construction : `ISCC /DPayload=<dossier du ZIP TimoxVasio SC FX extrait> installer\timoxvasio-sc-fx.iss`.
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 

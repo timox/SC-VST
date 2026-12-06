@@ -331,9 +331,15 @@ int Relay::run() {
         loadDriver();
         session_.write("status", "Waiting for TimoxVasio...");
         const auto initial = session_.waitFor([&]() -> std::optional<json> {
-            try { auto s = api_.state(); if (!bridge(s).is_null()) return s; } catch (const std::exception&) {}
+            try {
+                auto s = api_.state();
+                if (!bridge(s).is_null()) return s;
+                session_.write("status", "Moteur TimoxVasio lance, en attente de la detection de la piste...");
+            } catch (const std::exception&) {
+                session_.write("status", "Moteur TimoxVasio injoignable (API 127.0.0.1:52525) : lancez TimoxVasio.");
+            }
             return std::nullopt;
-        }, "TimoxVasio engine unavailable.");
+        }, "Moteur TimoxVasio injoignable : lancez TimoxVasio.");
         const auto rate = relay::number(initial->value("engine", json::object()), "sampleRate", -1);
         if (rate != opt_.rate)
             throw std::runtime_error("DAW rate " + std::to_string(opt_.rate) + " Hz; TimoxVasio rate " + std::to_string(rate) + " Hz.");
