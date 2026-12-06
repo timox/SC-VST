@@ -32,14 +32,24 @@ function Reserve($Client,[int]$First) {
 $factory=[IntPtr]::Zero
 try {
     # The engine checks both the mapping and the registered ASIO module on successive scans.
-    # Hold the COM class factory for this relay without opening another ASIO audio stream.
+    # Load the driver through its COM class factory without opening another ASIO audio stream.
     Add-Type -Namespace ScFx -Name DriverFactory -MemberDefinition '
         [System.Runtime.InteropServices.DllImport("ole32.dll", PreserveSig=false)]
         public static extern void CoGetClassObject(ref Guid clsid, uint context, IntPtr server,
-            ref Guid iid, out IntPtr factory);'
+            ref Guid iid, out IntPtr factory);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, SetLastError=true)]
+        public static extern bool GetModuleHandleExW(uint flags, string name, out IntPtr module);'
     $driver=[guid]'{A4D39126-78CB-4D89-9E0A-54494D4F5856}'
     $iid=[guid]'00000001-0000-0000-C000-000000000046'
     [ScFx.DriverFactory]::CoGetClassObject([ref]$driver,1,[IntPtr]::Zero,[ref]$iid,[ref]$factory)
+    # A factory reference does not keep the ASIO SDK DLL loaded: its DllCanUnloadNow only counts
+    # LockServer and live objects. Any CoFreeUnusedLibraries in this process (the CLR issues some)
+    # would unload TimoxVasio.dll; the next module scan then drops the client, the mapping scan
+    # re-adds it without its routing slot, and the endpoints flap. Pin the module for the relay's life.
+    $module=[IntPtr]::Zero
+    if (![ScFx.DriverFactory]::GetModuleHandleExW(1,'TimoxVasio.dll',[ref]$module)) {
+        throw 'TimoxVasio.dll not loaded in the relay.'
+    }
     Write-Session status 'Waiting for TimoxVasio...'
     $initial=Wait-For {try {$state=Get-State;if(Get-Client $state $PID powershell.exe){$state}}catch {}} 'TimoxVasio engine unavailable.'
     if ($initial.engine.sampleRate -ne $Rate){throw "DAW rate $Rate Hz; TimoxVasio rate $($initial.engine.sampleRate) Hz."}
