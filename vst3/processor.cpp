@@ -36,13 +36,19 @@ void Processor::restore() {
     }
 #endif
     Preset local;
+    if (active && testing) {runtime.start(processSetup.sampleRate,kTestSignal); return;}
     if (active && (requested || (preset.automatic && loadLocal(presetPath(preset.name),local) && local.code==preset.code)))
         runtime.start(processSetup.sampleRate,preset.code);
 }
 tresult PLUGIN_API Processor::setActive(TBool value) {
     if (active!=bool(value)) {
         active=value;
-        if (active) restore(); else runtime.stop();
+        // SC keeps running while the host suspends the plug-in: a reactivation at the same rate finds
+        // the effect in place instead of compiling it again for seconds.
+        if (active) {
+            if (!runtime.matches(processSetup.sampleRate)) runtime.stop();
+            restore();
+        }
 #if SCFX_ROUTING
         if (!active) {bridge.stop(); bridgeMode=-1;}
 #endif
@@ -52,7 +58,9 @@ tresult PLUGIN_API Processor::setActive(TBool value) {
 tresult PLUGIN_API Processor::setState(IBStream* stream) {
     Preset restored;
     if (!readState(stream,restored)) return kResultFalse;
-    if (active) runtime.stop();
+    // The same code keeps playing: hosts also call setState when nothing changed for SC.
+    const bool sameCode=restored.code==preset.code;
+    if (!sameCode) {runtime.stop(); requested=false; testing=false;}
 #if SCFX_ROUTING
     bool saved=false;
     readRouting(stream,saved,selection);
@@ -62,7 +70,6 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     bridge.selectRoutes(selection);
 #endif
     preset=std::move(restored);
-    requested=false;
 #if SCFX_EMBEDDED_SC
     for (unsigned i=0;i<preset.macros.size();++i) runtime.setMacro(i,preset.macros[i]);
 #endif
@@ -141,6 +148,13 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         auto reply=owned(allocateMessage());
         if (!reply) return kResultFalse;
         auto text=runtime.status();
+        // Second line: what the plug-in is waiting for, when SC cannot start yet.
+        const auto first=text.find('\n'), second=first==text.npos?text.npos:text.find('\n',first+1);
+        if (second!=text.npos) {
+            if (requested && !active) text.replace(first+1,second-first-1,"SC demandé · en attente de l'activation par l'hôte");
+            else if (testing) text.replace(first+1,second-first-1,text.compare(first+1,9,"SC actif ")==0?
+                "SC actif · signal de test 440 Hz":"SC · préparation du signal de test");
+        }
         reply->setMessageID("direct-status");
         reply->getAttributes()->setBinary("text",text.data(),static_cast<uint32>(text.size()));
         return sendMessage(reply);
@@ -179,11 +193,22 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         selection=std::move(value); bridge.selectRoutes(selection); return kResultOk;
     }
 #endif
-    if (action=="stop") {routing=false; requested=false; runtime.stop(); return kResultOk;}
+    if (action=="stop") {routing=false; requested=false; testing=false; runtime.stop(); return kResultOk;}
+    // Test signal: a 440 Hz sine compiled by sclang and played by the embedded scsynth, in place of
+    // the function. The preset is not modified; stopping the test compiles the function again.
+    if (action=="test-on" || action=="test-off") {
+        testing=action=="test-on";
+        if (!active) return kResultOk;
+        if (testing) runtime.start(processSetup.sampleRate,kTestSignal);
+        else if (requested) runtime.start(processSetup.sampleRate,preset.code);
+        else runtime.stop();
+        return kResultOk;
+    }
     if (action!="start" && action!="evaluate" && action!="settings") return AudioEffect::notify(msg);
     const void* data=nullptr; uint32 size=0;
     if (msg->getAttributes()->getBinary("preset",data,size)!=kResultOk || !data ||
         !preset.decode({static_cast<const char*>(data),size})) return kInvalidArgument;
+    if (action=="start" || action=="evaluate") testing=false;
     if (action=="start") {
         requested=true;
 #if SCFX_EMBEDDED_SC

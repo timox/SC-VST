@@ -18,6 +18,7 @@ public:
     void selectRoutes(const std::string& selection);
     std::string ports() const;
     void stop();
+    bool matches(double sampleRate) const;   // false when a session runs at another rate
     void evaluate(const std::string& code);
     std::string status() const;
 #if SCFX_EMBEDDED_SC

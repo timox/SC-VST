@@ -17,7 +17,8 @@ class Processor final : public Steinberg::Vst::AudioEffect {
     Runtime runtime;
     Preset preset;
     std::atomic<float> wet{1.f};
-    bool active=false, requested=false;
+    bool active=false, requested=false, testing=false;
+    static constexpr const char* kTestSignal="{ |input| SinOsc.ar(440, 0, 0.1) ! 2 }";
 #if SCFX_ROUTING
     // TimoxVasio client of the track: IN feeds the SuperCollider function, OUT receives its result.
     Bridge bridge;

@@ -4,6 +4,7 @@
 #include "audio_transport.h"
 #include "LatencyProbe.h"
 #include "EngineCheck.h"
+#include "VasioQuery.h"
 #include <winhttp.h>
 
 #include <algorithm>
@@ -86,29 +87,7 @@ void writeInPlace(const fs::path& path,const std::string& data) {
 // that TimoxVasio is installed is the installer's job.
 EngineCheck queryEngine() {
     std::string body;
-    bool reachable=false;
-    HINTERNET session=WinHttpOpen(L"TimoxVasio SC FX",WINHTTP_ACCESS_TYPE_NO_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0);
-    if (session) WinHttpSetTimeouts(session,1000,1000,1000,2000);
-    HINTERNET connection=session?WinHttpConnect(session,L"127.0.0.1",52525,0):nullptr;
-    HINTERNET request=connection?WinHttpOpenRequest(connection,L"GET",L"/api/v1/state",nullptr,WINHTTP_NO_REFERER,
-        WINHTTP_DEFAULT_ACCEPT_TYPES,0):nullptr;
-    if (request && WinHttpSendRequest(request,WINHTTP_NO_ADDITIONAL_HEADERS,0,WINHTTP_NO_REQUEST_DATA,0,0,0) &&
-        WinHttpReceiveResponse(request,nullptr)) {
-        DWORD status=0, size=sizeof(status);
-        WinHttpQueryHeaders(request,WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,WINHTTP_HEADER_NAME_BY_INDEX,&status,&size,WINHTTP_NO_HEADER_INDEX);
-        reachable=status==200;
-        char chunk[8192];
-        while (reachable) {
-            DWORD read=0;
-            if (!WinHttpReadData(request,chunk,sizeof(chunk),&read) || body.size()+read>4194304) {
-                reachable=false;
-                break;
-            }
-            if (!read) break;
-            body.append(chunk,read);
-        }
-    }
-    for (HINTERNET h:{request,connection,session}) if (h) WinHttpCloseHandle(h);
+    const bool reachable=fetchVasioState(body);
     return checkEngine(reachable,body);
 }
 

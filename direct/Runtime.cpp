@@ -150,6 +150,9 @@ struct Runtime::Impl {
     int position=0;
     bool wasProcessing=false;
     bool sessionOpen=false;
+    double rate=0;
+    bool compiling=false;          // a compilation is running for `revision`
+    std::string compiled;          // code of the graph currently playing
 
     void replace(std::unique_ptr<Engine> next) {
         std::unique_ptr<Engine> previous(graph.exchange(next.release()));
@@ -163,16 +166,18 @@ struct Runtime::Impl {
                 std::unique_lock<std::mutex> lock(mutex);
                 changed.wait(lock,[&]{return cancel.load() || revision!=last;});
                 if (cancel.load()) break;
-                text=code; last=revision; message="Compilation en cours…";
+                text=code; last=revision; message="Compilation en cours…"; compiling=true;
             }
             try {
                 auto result=compile(rate,text,cancel);
                 std::lock_guard<std::mutex> lock(mutex);
                 if (last==revision && !cancel.load()) {
-                    replace(std::move(result)); message="Compilation réussie.";
+                    replace(std::move(result)); compiled=text; message="Compilation réussie.";
                 }
+                if (last==revision) compiling=false;
             } catch (const std::exception& e) {
-                std::lock_guard<std::mutex> lock(mutex); if (last==revision) message=std::string("Échec de compilation :\r\n")+e.what();
+                std::lock_guard<std::mutex> lock(mutex);
+                if (last==revision) {message=std::string("Échec de compilation :\r\n")+e.what(); compiling=false;}
             }
         }
         replace(nullptr);
@@ -181,11 +186,26 @@ struct Runtime::Impl {
 
 Runtime::Runtime():impl_(std::make_unique<Impl>()) {}
 Runtime::~Runtime(){stop();}
+// Start SC is idempotent: while a session runs at this rate, a click with the code already playing
+// or being compiled changes nothing (a second click used to cancel the compilation in progress and
+// start it again, so the effect seemed to need several clicks). Other code is compiled while the
+// current effect keeps playing. A failed compilation is retried.
 void Runtime::start(double rate,const std::string& code) {
+    {
+        std::lock_guard<std::mutex> lock(impl_->mutex);
+        if (impl_->worker.joinable() && impl_->sessionOpen && impl_->rate==rate) {
+            const bool playing=impl_->graph.load() && impl_->compiled==code && !impl_->compiling;
+            const bool pending=impl_->compiling && impl_->code==code;
+            if (playing || pending) return;
+            impl_->code=code; ++impl_->revision; impl_->message="Compilation en cours…"; impl_->changed.notify_one();
+            return;
+        }
+    }
     stop();
     if (!std::isfinite(rate) || rate<1 || rate>768000) return;
     std::lock_guard<std::mutex> lock(impl_->mutex);
     impl_->cancel=false; impl_->code=code; impl_->revision=1; impl_->message="Compilation en cours…";
+    impl_->rate=rate; impl_->compiling=false; impl_->compiled.clear();
     try {impl_->worker=std::thread(&Impl::run,impl_.get(),rate);impl_->sessionOpen=true;}
     catch (const std::exception& e) {impl_->message=e.what();}
 }
@@ -198,7 +218,11 @@ void Runtime::stop() {
     {std::lock_guard<std::mutex> lock(impl_->mutex); impl_->cancel=true;impl_->sessionOpen=false;}
     impl_->changed.notify_one();
     if (impl_->worker.joinable()) impl_->worker.join();
-    std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message="";
+    std::lock_guard<std::mutex> lock(impl_->mutex); impl_->message=""; impl_->compiling=false; impl_->compiled.clear();
+}
+bool Runtime::matches(double rate) const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return !impl_->sessionOpen || impl_->rate==rate;
 }
 std::string Runtime::status() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
