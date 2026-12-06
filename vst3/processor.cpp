@@ -115,6 +115,12 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
 #endif
     }
     #ifndef SCFX_DIRECT
+    if (action=="label") {
+        const void* bytes=nullptr; uint32 size=0;
+        if (msg->getAttributes()->getBinary("text",bytes,size)!=kResultOk || !bytes || size>512) return kResultFalse;
+        runtime.setLabel(std::string(static_cast<const char*>(bytes),size));
+        return kResultOk;
+    }
     if (action=="route-start") {
         if (active && (!routing || chainMode)) runtime.startRouting(processSetup.sampleRate);
         chainMode=0; routing=true; requested=false; return kResultOk;

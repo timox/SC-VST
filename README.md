@@ -77,4 +77,10 @@ ctest --test-dir build/plugins -C Release -R '^scfx_' --output-on-failure
 
 Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Program Files\Common Files\VST3`. Les scripts sous `Contents/Resources` font partie de chaque bundle.
 
-Le transport de la version externe provient de [TimoxVasio](https://github.com/timox/TimoxVasio). Licence du projet : GPLv3. La compilation Direct ci-dessus désactive le chargement de fichiers son via libsndfile.
+### Client TimoxVasio de chaque instance
+
+Chaque instance de **TimoxVasio SC FX** est un client TimoxVasio distinct : `scfx-relay.exe`, livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles par l'API (`configuration.apply`), nomme ses ports (`client.routing.publish`) et lance `scsynth`/`sclang` en mode SuperCollider. L'audio ne passe pas par lui. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`.
+
+`test/relay-diff` compare la logique de routage du relais aux scripts PowerShell sur un même état TimoxVasio (PowerShell 7 requis).
+
+Le transport de la version externe provient de [TimoxVasio](https://github.com/timox/TimoxVasio). Le relais embarque [cpp-httplib](https://github.com/yhirose/cpp-httplib) et [nlohmann/json](https://github.com/nlohmann/json), sous licence MIT (`third_party/`). Licence du projet : GPLv3. La compilation Direct ci-dessus désactive le chargement de fichiers son via libsndfile.

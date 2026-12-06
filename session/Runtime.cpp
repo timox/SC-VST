@@ -73,20 +73,37 @@ struct Workspace {
     ~Workspace() { std::error_code ec; fs::remove_all(path,ec); }
 };
 
+// Overwritten in place: the relay may hold the file open while it reads it.
+void writeInPlace(const fs::path& path,const std::string& data) {
+    std::ofstream out(path,std::ios::binary|std::ios::trunc);
+    out.write(data.data(),static_cast<std::streamsize>(data.size()));
+}
+
 struct Supervisor {
     Handle job, process;
     DWORD pid{};
     fs::path dir;
     explicit Supervisor(const fs::path& work,const std::wstring& id,unsigned rate) : dir(work) {
-        const auto script = resourcePath() / L"runtime.ps1";
-        if (!fs::is_regular_file(script)) throw std::runtime_error("VST3 session resources missing.");
-        wchar_t system[MAX_PATH]{};
-        const auto n = GetSystemDirectoryW(system,MAX_PATH);
-        if (!n || n>=MAX_PATH) throw std::runtime_error("Cannot locate Windows PowerShell.");
-        const auto exe=fs::path(system)/L"WindowsPowerShell"/L"v1.0"/L"powershell.exe";
-        std::wstring cmd=L"\""+exe.wstring()+L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+
-            script.wstring()+L"\" -Work \""+dir.wstring()+L"\" -Rate "+std::to_wstring(rate)+
-            L" -OwnerPid "+std::to_wstring(GetCurrentProcessId())+L" -Instance "+id;
+        // The native relay represents this instance in TimoxVasio; the PowerShell relay remains as a
+        // fallback for bundles built without it.
+        const auto relay = resourcePath() / L"scfx-relay.exe";
+        fs::path exe;
+        std::wstring cmd;
+        if (fs::is_regular_file(relay)) {
+            exe=relay;
+            cmd=L"\""+exe.wstring()+L"\" --work \""+dir.wstring()+L"\" --rate "+std::to_wstring(rate)+
+                L" --owner-pid "+std::to_wstring(GetCurrentProcessId())+L" --instance "+id;
+        } else {
+            const auto script = resourcePath() / L"runtime.ps1";
+            if (!fs::is_regular_file(script)) throw std::runtime_error("VST3 session resources missing.");
+            wchar_t system[MAX_PATH]{};
+            const auto n = GetSystemDirectoryW(system,MAX_PATH);
+            if (!n || n>=MAX_PATH) throw std::runtime_error("Cannot locate Windows PowerShell.");
+            exe=fs::path(system)/L"WindowsPowerShell"/L"v1.0"/L"powershell.exe";
+            cmd=L"\""+exe.wstring()+L"\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+
+                script.wstring()+L"\" -Work \""+dir.wstring()+L"\" -Rate "+std::to_wstring(rate)+
+                L" -OwnerPid "+std::to_wstring(GetCurrentProcessId())+L" -Instance "+id;
+        }
         job.value=CreateJobObjectW(nullptr,nullptr);
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -96,7 +113,7 @@ struct Supervisor {
         si.cb=sizeof(si);
         PROCESS_INFORMATION pi{};
         if (!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW|CREATE_SUSPENDED,
-                            nullptr,dir.c_str(),&si,&pi)) throw std::runtime_error("Cannot launch SC supervisor.");
+                            nullptr,dir.c_str(),&si,&pi)) throw std::runtime_error("Cannot launch the TimoxVasio relay.");
         Handle thread;
         thread.value=pi.hThread;
         process.value=pi.hProcess;
@@ -165,6 +182,8 @@ struct Runtime::Impl {
     std::string source, message{"Stopped."};
     unsigned long long revision{};
     std::wstring instance;
+    std::string label;
+    unsigned labelRevision{};
 
     void report(std::string text) {
         std::lock_guard<std::mutex> lock(state);
@@ -197,7 +216,7 @@ struct Runtime::Impl {
             if (router) writeFile(dir/L"router",{});
             if (chain) writeFile(dir/L"chain",{});
             if (!edit.empty()) writeFile(dir/L"edit-1.scd",edit);
-            unsigned selected=0;
+            unsigned selected=0, labelled=0;
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
@@ -234,6 +253,10 @@ struct Runtime::Impl {
                     map->PublishClientState(Mapping::ClientState::Running);
                     writeFile(dir/L"transport-ready",{});
                     acknowledged=true;
+                }
+                {
+                    std::lock_guard<std::mutex> lock(state);
+                    if (labelled!=labelRevision) { writeInPlace(dir/L"label",label); labelled=labelRevision; }
                 }
                 if (router) {
                     std::lock_guard<std::mutex> lock(state);
@@ -315,6 +338,12 @@ void Runtime::selectRoutes(const std::string& selection) {
     std::lock_guard<std::mutex> lock(impl_->state);
     impl_->selection=selection;
     ++impl_->routeRevision;
+}
+void Runtime::setLabel(const std::string& label) {
+    std::lock_guard<std::mutex> lock(impl_->state);
+    if (impl_->label==label) return;
+    impl_->label=label;
+    ++impl_->labelRevision;
 }
 std::string Runtime::ports() const {
     std::lock_guard<std::mutex> lock(impl_->state);

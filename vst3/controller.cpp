@@ -590,6 +590,41 @@ tresult PLUGIN_API Controller::notify(IMessage* msg) {
     }
     return EditController::notify(msg);
 }
+// "<host> · <track>", e.g. "Renoise · Basse"; the host name alone when the track has none.
+tresult PLUGIN_API Controller::setChannelContextInfos(IAttributeList* list) {
+    if (!list) return kInvalidArgument;
+    auto narrow=[](const TChar* text) {
+        std::u16string w(reinterpret_cast<const char16_t*>(text));
+        std::wstring wide(w.begin(),w.end());
+        auto size=WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),nullptr,0,nullptr,nullptr);
+        std::string out(size,'\0');
+        if (size) WideCharToMultiByte(CP_UTF8,0,wide.data(),static_cast<int>(wide.size()),out.data(),size,nullptr,nullptr);
+        return out;
+    };
+    String128 track{};
+    const bool named=list->getString(ChannelContext::kChannelNameKey,track,sizeof(track))==kResultOk && track[0];
+    std::string host;
+    FUnknownPtr<IHostApplication> app(hostContext);
+    String128 hostName{};
+    if (app && app->getName(hostName)==kResultOk) host=narrow(hostName);
+    const auto name=named?narrow(track):std::string{};
+    label=host.empty()?name:name.empty()?host:host+" · "+name;
+    sendLabel();
+    return kResultOk;
+}
+tresult PLUGIN_API Controller::connect(IConnectionPoint* other) {
+    const auto result=EditController::connect(other);
+    if (result==kResultOk) sendLabel();
+    return result;
+}
+void Controller::sendLabel() {
+    if (label.empty()) return;
+    auto msg=owned(allocateMessage());
+    if (!msg) return;
+    msg->setMessageID("label");
+    msg->getAttributes()->setBinary("text",label.data(),static_cast<uint32>(label.size()));
+    sendMessage(msg);
+}
 void Controller::applyRoutes() {
     auto msg=owned(allocateMessage());
     if (!msg) return;

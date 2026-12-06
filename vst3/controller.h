@@ -1,9 +1,28 @@
 #pragma once
 #include "../dsp/Preset.h"
 #include "public.sdk/source/vst/vsteditcontroller.h"
+#ifndef SCFX_DIRECT
+#include "pluginterfaces/vst/ivstchannelcontextinfo.h"
+#endif
 namespace timox::scfx {
-class Controller final : public Steinberg::Vst::EditController {
+class Controller final : public Steinberg::Vst::EditController
+#ifndef SCFX_DIRECT
+    , public Steinberg::Vst::ChannelContext::IInfoListener
+#endif
+{
 public:
+#ifndef SCFX_DIRECT
+    // The host's track name names this instance's ports in TimoxVasio.
+    Steinberg::tresult PLUGIN_API setChannelContextInfos(Steinberg::Vst::IAttributeList* list) override;
+    Steinberg::tresult PLUGIN_API connect(Steinberg::Vst::IConnectionPoint* other) override;
+    std::string label;
+    void sendLabel();
+    OBJ_METHODS(Controller, EditController)
+    DEFINE_INTERFACES
+        DEF_INTERFACE(Steinberg::Vst::ChannelContext::IInfoListener)
+    END_DEFINE_INTERFACES(EditController)
+    REFCOUNT_METHODS(EditController)
+#endif
     Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     Preset preset;
     std::string status;
