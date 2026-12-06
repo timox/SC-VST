@@ -126,48 +126,49 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
     ProcessSetup setup{kRealtime,kSample32,512,48000.};
     if (audio->setupProcessing(setup)!=kResultOk || component->setActive(true)!=kResultOk) return false;
     editor->connect(processor); processor->connect(editor);
+    // With scfx_router_peer.exe: phase 1 takes IN from the peer and expects its signal on the track
+    // (SC is not started, so the function is bypassed); phase 2 sends the track to the peer through
+    // OUT, which the peer checks on its side. With another source, only phase 1 runs.
     const bool duplex=std::wstring(sourceLabel)==L"scfx_router_peer.exe";
-    // The client starts with the plug-in: no button to press before choosing ports.
-    if (duplex) {
-        auto legacy=owned(new HostMessage);
-        legacy->setMessageID("route-start");
-        processor->notify(legacy);
-    }
+    int phase=1, matched=0, after=0;
     bool applied=false, confirmed=false;
     std::array<float,512> left{},right{};
     float* channels[]={left.data(),right.data()};
     AudioBusBuffers bus{};bus.numChannels=2;bus.channelBuffers32=channels;
     ProcessData data{};data.numInputs=data.numOutputs=1;data.inputs=data.outputs=&bus;data.numSamples=512;
     audio->setProcessing(true);
-    int matched=0;
     const auto start=std::chrono::steady_clock::now();
     for (int i=0;i<4800;++i) {
         if (i%24==0) {
             SendMessageW(dlg,WM_TIMER,1,0);
             if (!applied) {
-                bool found=true;
-                for (int id=213;id<=(duplex?214:213);++id) {
-                    const auto index=SendDlgItemMessageW(dlg,id,CB_FINDSTRING,-1,reinterpret_cast<LPARAM>(sourceLabel));
-                    if (index==CB_ERR) {found=false;break;}
-                    SendDlgItemMessageW(dlg,id,CB_SETCURSEL,index,0);
+                const int pick=phase==1?213:214, other=phase==1?214:213;
+                const auto index=SendDlgItemMessageW(dlg,pick,CB_FINDSTRING,-1,reinterpret_cast<LPARAM>(sourceLabel));
+                if (index!=CB_ERR) {
+                    SendDlgItemMessageW(dlg,pick,CB_SETCURSEL,index,0);
+                    SendDlgItemMessageW(dlg,other,CB_SETCURSEL,0,0);   // the track
+                    SendDlgItemMessageW(dlg,215,BM_CLICK,0,0); applied=true;
                 }
-                if (found) {SendDlgItemMessageW(dlg,215,BM_CLICK,0,0); applied=true;}
             }
-            wchar_t status[300]{};
-            GetDlgItemTextW(dlg,211,status,300);
-            confirmed=std::wstring(status).find(duplex?L"envoi on, retour on":L"retour on")!=std::wstring::npos;
+            wchar_t status[600]{};
+            GetDlgItemTextW(dlg,262,status,600);
+            confirmed=std::wstring(status).find(phase==1?L"IN on":L"OUT on")!=std::wstring::npos;
             if (i%192==0) std::wprintf(L"%ls\n",status);
         }
         left.fill(-0.375f);right.fill(0.25f);
         if (audio->process(data)!=kResultOk) break;
-        if (duplex)
+        if (phase==1) {
             for (size_t j=0;j<left.size();++j)
                 if (left[j]==0.125f && right[j]==-0.25f) ++matched;
-        if (confirmed && (!duplex || matched>=16384)) break;
+            if (confirmed && (!duplex || matched>=16384)) {
+                if (!duplex) break;
+                std::wprintf(L"IN delivered %d expected stereo frames to the track.\n",matched);
+                phase=2; applied=false; confirmed=false;
+            }
+        } else if (confirmed && ++after>400) break;    // leave the peer time to count the track's frames
         std::this_thread::sleep_until(start+std::chrono::microseconds((i+1)*512000000LL/48000));
     }
-    if (duplex) std::wprintf(L"Insert received %d expected stereo frames.\n",matched);
-    confirmed=confirmed && (!duplex || matched>=16384);
+    confirmed=confirmed && (!duplex || (phase==2 && after>400));
     audio->setProcessing(false);
     SendDlgItemMessageW(dlg,210,BM_CLICK,0,0);
     editor->disconnect(processor); processor->disconnect(editor);
@@ -197,9 +198,9 @@ int wmain(int argc,wchar_t** argv) {
 #ifdef SCFX_DIRECT
     if (!GetDlgItem(dlg,208) || GetWindowTextLengthW(GetDlgItem(dlg,204))<8) return 7;
 #else
-    // Track client edition: IN/OUT selectors, apply, cable removal and Dry/Wet; no SuperCollider editor.
-    if (!GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,210) ||
-        !GetDlgItem(dlg,206) || !GetDlgItem(dlg,260) || GetDlgItem(dlg,204) || GetDlgItem(dlg,208)) return 9;
+    // TimoxVasio SC FX: the Direct editor plus the IN/OUT strip, the measure button and the client state.
+    if (!GetDlgItem(dlg,208) || GetWindowTextLengthW(GetDlgItem(dlg,204))<8 || !GetDlgItem(dlg,213) ||
+        !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,260) || !GetDlgItem(dlg,262)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT

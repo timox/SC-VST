@@ -406,6 +406,17 @@ inline std::array<int, 2> bridgeFlags(const json& state, const json& self, long 
     }
     return flags;
 }
+// True when one of this instance's cables is no longer configured (engine restart, route deleted
+// elsewhere): the relay then requests it again.
+inline bool routesMissing(const json& state, const std::vector<Cable>& cables) {
+    for (const auto& c : cables) {
+        bool found = false;
+        for (const auto& r : items(state, "configuredRoutes"))
+            if (field(r, "id") == field(c.stable, "id") && owns(r, c)) { found = true; break; }
+        if (!found) return true;
+    }
+    return false;
+}
 inline bool chainComplete(const json& state, const std::vector<Cable>& cables, long long rate) {
     for (const auto& c : cables) if (!routeActive(state, c)) return false;
     return number(state.value("engine", json::object()), "sampleRate", -1) == rate;

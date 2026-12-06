@@ -167,6 +167,14 @@ int main() {
     CHECK((bridgeFlags(patched, *relay, 48000) == std::array<int, 2>{0, 1}));
     CHECK((bridgeFlags(patched, json(), 48000) == std::array<int, 2>{0, 0}));
 
+    // Missing routes: none configured yet, all configured, one deleted elsewhere.
+    CHECK(routesMissing(s, cables) && !routesMissing(s, {}));
+    json configured = s;
+    for (const auto& c : cables) configured["configuredRoutes"].push_back(c.stable);
+    CHECK(!routesMissing(configured, cables));
+    configured["configuredRoutes"].erase(configured["configuredRoutes"].begin() + 2);
+    CHECK(routesMissing(configured, cables));
+
     // Switch: new selection replaces this instance's cables in one transaction.
     json current = s;
     for (const auto& c : cables) { current["routes"].push_back(c.stable); current["configuredRoutes"].push_back(c.stable); }
