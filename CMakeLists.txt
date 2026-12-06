@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(TimoxScFx VERSION 1.0.0 LANGUAGES CXX)
+project(TimoxScFx VERSION 1.2.0 LANGUAGES CXX)
 enable_testing()
 add_executable(scfx_state_test test/PresetTest.cpp)
 target_compile_features(scfx_state_test PRIVATE cxx_std_17)
@@ -49,7 +49,7 @@ smtg_add_vst3plugin(TimoxScFx PACKAGE_NAME "TimoxVasio SC FX" SOURCES_LIST
     direct/Runtime.cpp session/Bridge.cpp transport/audio_transport.cpp
     "${public_sdk_SOURCE_DIR}/source/main/dllmain.cpp")
 target_include_directories(TimoxScFx PRIVATE transport)
-target_compile_definitions(TimoxScFx PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_definitions(TimoxScFx PRIVATE SCFX_VERSION="${PROJECT_VERSION}" NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(TimoxScFx PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>")
 target_link_libraries(TimoxScFx PRIVATE sdk ole32 ws2_32 shell32 comctl32 winhttp uxtheme)
 target_compile_features(TimoxScFx PRIVATE cxx_std_17)
@@ -95,7 +95,6 @@ add_test(NAME scfx_editor COMMAND scfx_editor_test "$<TARGET_FILE:TimoxScFx>")
 
 option(SCFX_BUILD_DIRECT "Build the embedded SuperCollider edition" OFF)
 if(SCFX_BUILD_DIRECT)
-    set(PROJECT_VERSION 1.1.4)
     smtg_add_vst3plugin(TimoxScFxDirect PACKAGE_NAME "Timox SC FX Direct" SOURCES_LIST
         vst3/controller.cpp vst3/processor.cpp vst3/factory.cpp vst3/editor.rc direct/Runtime.cpp
         "${public_sdk_SOURCE_DIR}/source/main/dllmain.cpp")

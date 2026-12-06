@@ -273,7 +273,7 @@ int wmain(int argc,wchar_t** argv) {
     GetDlgItemTextW(dlg,232,sheet,4096);
     if (std::wstring(sheet).find(L"Expression : 1800")==std::wstring::npos ||
         std::wstring(sheet).find(L"SCMixer")==std::wstring::npos) {std::fwprintf(stderr,L"Fiche: %ls\n",sheet);return 12;}
-    if (SendDlgItemMessageW(dlg,237,CB_GETCOUNT,0,0)!=2) return 15;
+    if (SendDlgItemMessageW(dlg,237,CB_GETCOUNT,0,0)!=3) return 15;
     SendDlgItemMessageW(dlg,240,BM_CLICK,0,0);
     GetDlgItemTextW(dlg,232,sheet,4096);
     if (!wcsstr(sheet,L"Cutoff frequency in Hertz.") || !wcsstr(sheet,L"Examples")) return 16;
