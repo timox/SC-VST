@@ -156,7 +156,7 @@ class Editor final : public CPluginView {
         if (s && loadLocal(s->path,p)) {put(286,s->name); put(294,summary(p));}
         else put(294,stored.empty()?"Aucun preset enregistré.":"Sélectionnez un preset.");
     }
-    void write(const Preset& preset) {
+    void write(const Preset& preset,bool replace=true) {
         auto path=presetPath(preset.name);
         if (path.empty()) throw std::invalid_argument("name");
         std::filesystem::create_directories(path.parent_path());
@@ -165,7 +165,7 @@ class Editor final : public CPluginView {
         auto data=preset.encode();
         std::ofstream out(tmp,std::ios::binary);
         out.write(data.data(),data.size()); out.close();
-        if (!out || !MoveFileExW(tmp,path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+        if (!out || !MoveFileExW(tmp,path.c_str(),(replace?MOVEFILE_REPLACE_EXISTING:0)|MOVEFILE_WRITE_THROUGH)) {
             DeleteFileW(tmp); throw std::runtime_error("write");
         }
     }
@@ -189,15 +189,17 @@ class Editor final : public CPluginView {
             for (const auto& e:stored) names.push_back(e.name);
             p.name=copyName(s->name,names);
             if (p.name.empty() || !validName(p.name)) {put(292,"Aucun nom de copie disponible.");return;}
-            write(p); fillManager(p.name); put(292,"Copie créée : « "+p.name+" »."); return;
+            write(p,false); fillManager(p.name); put(292,"Copie créée : « "+p.name+" »."); return;
         }
         if (id==289) {
             if (!validName(name)) {put(292,"Nom invalide.");return;}
             if (name==s->name) {put(292,"Saisissez le nouveau nom dans le champ Nom.");return;}
             if (find(name) || std::filesystem::exists(presetPath(name))) {put(292,"« "+name+" » existe déjà.");return;}
             const auto old=s->name; const auto oldPath=s->path;
-            p.name=name; write(p);
-            if (presetPath(name)!=oldPath) DeleteFileW(oldPath.c_str());
+            p.name=name; write(p,false);
+            if (!DeleteFileW(oldPath.c_str())) {
+                list(); fillManager(name); put(292,"Copie créée. Le fichier d’origine est toujours présent."); return;
+            }
             if (ctl->preset.name==old) ctl->preset.name=name;
             list(); fillManager(name); put(292,"« "+old+" » renommé en « "+name+" »."); return;
         }
