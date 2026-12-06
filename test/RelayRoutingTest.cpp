@@ -155,6 +155,18 @@ int main() {
     live["routes"][1]["mute"] = true;
     CHECK((routingFlags(live, cables, 48000) == std::array<int, 2>{1, 0}) && !chainComplete(live, cables, 48000));
 
+    // Bridge flags: any active route on the relay's ports, including one drawn in the patchbay.
+    CHECK((bridgeFlags(s, *relay, 48000) == std::array<int, 2>{0, 0}));
+    json patched = s;
+    patched["routes"].push_back(route("user.patch", "virtual:TimoxVasio:200:output:1", "phys:out:1"));
+    CHECK((bridgeFlags(patched, *relay, 48000) == std::array<int, 2>{1, 0}));
+    patched["routes"].push_back(route("user.back", "phys:in:2", "virtual:TimoxVasio:app:scfx-relay.exe:slot9:input:2"));
+    CHECK((bridgeFlags(patched, *relay, 48000) == std::array<int, 2>{1, 1}));
+    CHECK((bridgeFlags(patched, *relay, 44100) == std::array<int, 2>{0, 0}));
+    patched["routes"][1]["mute"] = true;
+    CHECK((bridgeFlags(patched, *relay, 48000) == std::array<int, 2>{0, 1}));
+    CHECK((bridgeFlags(patched, json(), 48000) == std::array<int, 2>{0, 0}));
+
     // Switch: new selection replaces this instance's cables in one transaction.
     json current = s;
     for (const auto& c : cables) { current["routes"].push_back(c.stable); current["configuredRoutes"].push_back(c.stable); }

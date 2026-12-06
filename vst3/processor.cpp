@@ -20,15 +20,13 @@ tresult PLUGIN_API Processor::setBusArrangements(SpeakerArrangement* in,int32 ni
 }
 void Processor::restore() {
 #ifndef SCFX_DIRECT
-    if (routing && active) {
-        if (chainMode) {
-            Preset local;
-            bool process=chainMode==2 && (requested || (preset.automatic &&
-                loadLocal(presetPath(preset.name),local) && local.code==preset.code));
-            runtime.startChain(processSetup.sampleRate,process?preset.code:std::string{});
-        } else runtime.startRouting(processSetup.sampleRate);
-        return;
+    // The track is a TimoxVasio client as long as the plug-in is active; what processes it is another
+    // client wired in TimoxVasio. Chain mode (IN -> OUT, track untouched) survives from older projects.
+    if (active) {
+        if (chainMode) runtime.startChain(processSetup.sampleRate,{});
+        else runtime.startRouting(processSetup.sampleRate);
     }
+    return;
 #endif
     Preset local;
     if (active && (requested || (preset.automatic && loadLocal(presetPath(preset.name),local) && local.code==preset.code)))
@@ -49,7 +47,8 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     readRouting(stream,routing,selection);
     chainMode=0;
     if (routing) { IBStreamer reader(stream,kLittleEndian); uint32 mode=0;
-        if (reader.readInt32u(mode) && mode<=2) chainMode=mode; }
+        if (reader.readInt32u(mode) && mode<=2) chainMode=mode?1:0; }
+    routing=true;
     runtime.selectRoutes(selection);
 #endif
     preset=std::move(restored);
@@ -147,7 +146,12 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         selection=std::move(value); runtime.selectRoutes(selection); return kResultOk;
     }
 #endif
+#ifndef SCFX_DIRECT
+    // Stop removes this instance's own cables; the client stays visible so the patchbay keeps working.
+    if (action=="stop") {selection="-\n-"; runtime.selectRoutes(selection); return kResultOk;}
+#else
     if (action=="stop") {routing=false; requested=false; runtime.stop(); return kResultOk;}
+#endif
     if (action!="start" && action!="evaluate" && action!="settings") return AudioEffect::notify(msg);
     const void* data=nullptr; uint32 size=0;
     if (msg->getAttributes()->getBinary("preset",data,size)!=kResultOk || !data ||
@@ -156,9 +160,6 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         requested=true;
 #ifdef SCFX_DIRECT
         if (active) runtime.start(processSetup.sampleRate,preset.code);
-#else
-        routing=true; chainMode=2;
-        if (active) runtime.startChain(processSetup.sampleRate,preset.code);
 #endif
     }
     if (action=="evaluate") runtime.evaluate(preset.code);

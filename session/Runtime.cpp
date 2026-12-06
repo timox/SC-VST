@@ -1,5 +1,4 @@
 #include "Runtime.h"
-#include <winsock2.h>
 #include <windows.h>
 #include <objbase.h>
 #include "audio_transport.h"
@@ -133,42 +132,6 @@ struct Supervisor {
     }
 };
 
-class Osc {
-    SOCKET socket_{INVALID_SOCKET};
-    bool initialized_{};
-public:
-    Osc() {
-        WSADATA data{};
-        initialized_=WSAStartup(MAKEWORD(2,2),&data)==0;
-        if (initialized_) socket_=socket(AF_INET,SOCK_DGRAM,IPPROTO_UDP);
-        if (socket_==INVALID_SOCKET) {
-            if (initialized_) WSACleanup();
-            throw std::runtime_error("Cannot open SC control socket.");
-        }
-    }
-    ~Osc() { closesocket(socket_); WSACleanup(); }
-    void send(unsigned port,const char* address,const float* value=nullptr) const {
-        std::array<char,64> bytes{};
-        const size_t addressBytes=(std::strlen(address)+4)&~size_t(3);
-        std::memcpy(bytes.data(),address,std::strlen(address));
-        bytes[addressBytes]=',';
-        int size=static_cast<int>(addressBytes+4);
-        if (value) {
-            bytes[addressBytes+1]='f';
-            uint32_t bits{};
-            std::memcpy(&bits,value,4);
-            bits=htonl(bits);
-            std::memcpy(bytes.data()+size,&bits,4);
-            size+=4;
-        }
-        sockaddr_in to{};
-        to.sin_family=AF_INET;
-        to.sin_port=htons(static_cast<uint16_t>(port));
-        to.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-        if (sendto(socket_,bytes.data(),size,0,reinterpret_cast<const sockaddr*>(&to),sizeof(to))!=size)
-            throw std::runtime_error("SC control socket unavailable.");
-    }
-};
 }
 
 struct Runtime::Impl {
@@ -179,8 +142,7 @@ struct Runtime::Impl {
     std::atomic<float> mix{1.f};
     std::atomic<Mapping*> active{};
     std::atomic<unsigned> readers{};
-    std::string source, message{"Stopped."};
-    unsigned long long revision{};
+    std::string message{"Stopped."};
     std::wstring instance;
     std::string label;
     unsigned labelRevision{};
@@ -195,28 +157,22 @@ struct Runtime::Impl {
         if (worker.joinable()) worker.join();
     }
 
-    std::atomic<bool> router{};
     std::string ports, selection="-\n-";
     bool chain=false;
     unsigned routeRevision{1};
     std::atomic<bool> receive{true}, send{true};
     std::atomic<unsigned long long> missedReturn{}, missedSend{}, skippedInput{};
 
+    // The relay is this instance's TimoxVasio client; this thread feeds it the IN/OUT selection and the
+    // track label, and opens the audio exchange once TimoxVasio reports routes on the client's ports.
     void run(unsigned rate) {
         try {
             if (instance.empty()) instance=uniqueId();
             Workspace work;
             const auto& dir=work.path;
-            std::string edit;
-            unsigned long long submitted;
-            {
-                std::lock_guard<std::mutex> lock(state);
-                edit=source; submitted=revision;
-            }
-            if (router) writeFile(dir/L"router",{});
+            writeFile(dir/L"router",{});    // read by the PowerShell fallback: never start SuperCollider
             if (chain) writeFile(dir/L"chain",{});
-            if (!edit.empty()) writeFile(dir/L"edit-1.scd",edit);
-            unsigned selected=0, labelled=0;
+            unsigned selected=0, labelled=0, step=0;
             Supervisor supervisor(dir,instance,rate);
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
@@ -230,15 +186,12 @@ struct Runtime::Impl {
                     map.PublishClientState(Mapping::ClientState::Detached);
                 }
             } release{*this,*map};
-            Osc osc;
-            unsigned serial=1, port=0, step=0;
-            bool channels=false, acknowledged=false, enabled=false, editDone=false;
-            float sentMix=-1.f;
-            std::string graphStatus="Waiting for TimoxVasio...", editError;
+            bool channels=false, acknowledged=false, enabled=false;
+            std::string graphStatus="Waiting for TimoxVasio...";
             while (!stopping.load()) {
                 if (WaitForSingleObject(supervisor.process.value,0)!=WAIT_TIMEOUT) {
                     auto reason=readText(dir/L"done");
-                    throw std::runtime_error(reason.empty() ? "SC supervisor exited." : reason);
+                    throw std::runtime_error(reason.empty() ? "TimoxVasio relay exited." : reason);
                 }
                 if (!channels && map->EngineAttached() && fs::exists(dir/L"claimed")) {
                     if (map->SampleRate()!=rate) throw std::runtime_error("DAW and TimoxVasio sample rates differ.");
@@ -257,45 +210,9 @@ struct Runtime::Impl {
                 {
                     std::lock_guard<std::mutex> lock(state);
                     if (labelled!=labelRevision) { writeInPlace(dir/L"label",label); labelled=labelRevision; }
-                }
-                if (router) {
-                    std::lock_guard<std::mutex> lock(state);
                     if (selected!=routeRevision) {
                         writeFile(dir/L"selection",std::to_string(routeRevision)+"\n"+selection);
                         selected=routeRevision;
-                    }
-                }
-                if (!edit.empty() && !port) {
-                    auto text=readText(dir/L"language-port");
-                    if (!text.empty()) {
-                        const auto parsed=std::stoul(text);
-                        if (!parsed || parsed>65535) throw std::runtime_error("Invalid SC OSC port.");
-                        port=static_cast<unsigned>(parsed);
-                    }
-                }
-                if (port) {
-                    const float desired=mix.load(std::memory_order_relaxed);
-                    if (desired!=sentMix || step%25==0) {
-                        osc.send(port,"/timox/scfx/mix",&desired); sentMix=desired;
-                    }
-                    if (!editDone) {
-                        const auto suffix=std::to_wstring(serial);
-                        editError=readText(dir/(L"error-"+suffix));
-                        editDone=!editError.empty() || fs::exists(dir/(L"ok-"+suffix));
-                        if (!editDone && serial>1 && step%4==0) osc.send(port,"/timox/scfx/evaluate");
-                    }
-                    if (editDone) {
-                        bool changed=false;
-                        {
-                            std::lock_guard<std::mutex> lock(state);
-                            if (submitted!=revision) { edit=source;submitted=revision;changed=true; }
-                        }
-                        if (changed) {
-                            writeFile(dir/(L"edit-"+std::to_wstring(++serial)+L".scd"),edit);
-                            editDone=false;
-                            editError.clear();
-                            osc.send(port,"/timox/scfx/evaluate");
-                        }
                     }
                 }
                 if (step++%5==0) {
@@ -307,16 +224,14 @@ struct Runtime::Impl {
                     const bool fresh=!ec && fs::file_time_type::clock::now()-stamp<std::chrono::seconds(6);
                     send.store(fresh && (flags=="1 1" || flags=="1 0"));
                     receive.store(fresh && (flags=="1 1" || flags=="0 1"));
-                    enabled=router ? send.load() || receive.load() : send.load() && receive.load();
-                    if (router) {
-                        std::ifstream in(dir/L"ports",std::ios::binary);
-                        if (in) {
-                            std::string lines{std::istreambuf_iterator<char>(in),{}};
-                            std::lock_guard<std::mutex> lock(state);
-                            ports=std::move(lines);
-                        }
+                    enabled=send.load() || receive.load();
+                    std::ifstream in(dir/L"ports",std::ios::binary);
+                    if (in) {
+                        std::string lines{std::istreambuf_iterator<char>(in),{}};
+                        std::lock_guard<std::mutex> lock(state);
+                        ports=std::move(lines);
                     }
-                    report(editError.empty() ? graphStatus : editError);
+                    report(graphStatus);
                 }
                 active.store(!stopping.load() && acknowledged && enabled && map->EngineAttached() &&
                     map->AudioGenerationAcknowledged() && map->SampleRate()==rate ? map.get() : nullptr);
@@ -329,11 +244,10 @@ struct Runtime::Impl {
 Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
 Runtime::~Runtime() { stop(); }
 
-void Runtime::start(double rate,const std::string& code) {
-    launch(rate,code,false);
-}
+// Every mode starts the same client; chain mode lets IN feed OUT directly while the track keeps its sound.
+void Runtime::start(double rate,const std::string&) { launch(rate,{},true); }
 void Runtime::startRouting(double rate) { launch(rate,{},true); }
-void Runtime::startChain(double rate,const std::string& code) { launch(rate,code,true,true); }
+void Runtime::startChain(double rate,const std::string&) { launch(rate,{},true,true); }
 void Runtime::selectRoutes(const std::string& selection) {
     std::lock_guard<std::mutex> lock(impl_->state);
     impl_->selection=selection;
@@ -349,17 +263,14 @@ std::string Runtime::ports() const {
     std::lock_guard<std::mutex> lock(impl_->state);
     return impl_->ports;
 }
-void Runtime::launch(double rate,const std::string& code,bool router,bool chain) {
+void Runtime::launch(double rate,const std::string&,bool,bool chain) {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
     impl_->stopLocked();
-    if (!std::isfinite(rate) || rate<1 || rate>768000 || (!router && code.empty())) {
-        impl_->report("A valid sample rate and SC function are required."); return;
-    }
+    if (!std::isfinite(rate) || rate<1 || rate>768000) { impl_->report("A valid sample rate is required."); return; }
     {
         std::lock_guard<std::mutex> state(impl_->state);
-        impl_->chain=chain; impl_->router=router; impl_->ports.clear();
-        impl_->source=code; ++impl_->revision;
-        impl_->message=router?"Connexion a TimoxVasio...":"Starting SuperCollider...";
+        impl_->chain=chain; impl_->ports.clear();
+        impl_->message="Connexion a TimoxVasio...";
     }
     impl_->missedReturn=0; impl_->missedSend=0; impl_->skippedInput=0;
     impl_->stopping.store(false);
@@ -373,10 +284,8 @@ void Runtime::stop() {
     impl_->report("Stopped.");
 }
 
-void Runtime::evaluate(const std::string& code) {
-    std::lock_guard<std::mutex> lock(impl_->state);
-    impl_->source=code; ++impl_->revision;
-}
+// Nothing to evaluate: whatever processes the track lives in another TimoxVasio client.
+void Runtime::evaluate(const std::string&) {}
 
 std::string Runtime::status() const {
     std::lock_guard<std::mutex> lock(impl_->state);
@@ -412,7 +321,8 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
             queued-=dropped;
         }
     }
-    const bool externalInput=ready && impl_->router && impl_->receive.load();
+    const bool externalInput=ready && impl_->receive.load();
+    const float mix=impl_->mix.load(std::memory_order_relaxed);
     const bool wet=receiving && map->ClientInputAvailable()>=static_cast<unsigned>(frames);
     unsigned sentFrames=0,returnedFrames=0;
     for (int pos=0;pos<frames;) {
@@ -425,9 +335,13 @@ void Runtime::process(float* const* input,float* const* output,int frames) noexc
         if (writeOk) sentFrames+=n;
         const bool returned=wet && map->ReadClientInput(receive.data(),n)==static_cast<unsigned>(n);
         if (returned) returnedFrames+=n;
-        const auto& data=returned ? receive : send;
+        // Dry/Wet blends the track with what TimoxVasio returns; an expected but missing return is silence.
         for (int c=0;c<2;++c) if (output[c]) {
-            for (int i=0;i<n;++i) output[c][pos+i]=externalInput && !returned ? 0.f : data[2*i+c];
+            for (int i=0;i<n;++i) {
+                const float dry=send[2*i+c];
+                const float back=returned ? receive[2*i+c] : externalInput ? 0.f : dry;
+                output[c][pos+i]=dry+mix*(back-dry);
+            }
         }
         pos+=n;
     }

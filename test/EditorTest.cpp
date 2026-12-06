@@ -127,11 +127,12 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
     if (audio->setupProcessing(setup)!=kResultOk || component->setActive(true)!=kResultOk) return false;
     editor->connect(processor); processor->connect(editor);
     const bool duplex=std::wstring(sourceLabel)==L"scfx_router_peer.exe";
+    // The client starts with the plug-in: no button to press before choosing ports.
     if (duplex) {
         auto legacy=owned(new HostMessage);
         legacy->setMessageID("route-start");
         processor->notify(legacy);
-    } else SendDlgItemMessageW(dlg,212,BM_CLICK,0,0);
+    }
     bool applied=false, confirmed=false;
     std::array<float,512> left{},right{};
     float* channels[]={left.data(),right.data()};
@@ -154,7 +155,7 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
             }
             wchar_t status[300]{};
             GetDlgItemTextW(dlg,211,status,300);
-            confirmed=std::wstring(status).find(duplex?L"reception on, envoi on":L"routes actives dans TimoxVasio")!=std::wstring::npos;
+            confirmed=std::wstring(status).find(duplex?L"envoi on, retour on":L"retour on")!=std::wstring::npos;
             if (i%192==0) std::wprintf(L"%ls\n",status);
         }
         left.fill(-0.375f);right.fill(0.25f);
@@ -192,9 +193,13 @@ int wmain(int argc,wchar_t** argv) {
     HWND parent=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,800,600,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
     if (!view || !parent || view->attached(parent,kPlatformTypeHWND)!=kResultOk) return 6;
     auto dlg=FindWindowExW(parent,nullptr,L"#32770",nullptr);
-    if (!dlg || !GetDlgItem(dlg,208) || GetWindowTextLengthW(GetDlgItem(dlg,204))<8) return 7;
-#ifndef SCFX_DIRECT
-    if (!GetDlgItem(dlg,212) || !GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215)) return 9;
+    if (!dlg) return 7;
+#ifdef SCFX_DIRECT
+    if (!GetDlgItem(dlg,208) || GetWindowTextLengthW(GetDlgItem(dlg,204))<8) return 7;
+#else
+    // Track client edition: IN/OUT selectors, apply, cable removal and Dry/Wet; no SuperCollider editor.
+    if (!GetDlgItem(dlg,213) || !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,210) ||
+        !GetDlgItem(dlg,206) || GetDlgItem(dlg,204) || GetDlgItem(dlg,208)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
 #ifdef SCFX_DIRECT
@@ -239,6 +244,10 @@ int wmain(int argc,wchar_t** argv) {
 
     host=nullptr; factory=nullptr;
     exit(); FreeLibrary(module);
+#ifdef SCFX_DIRECT
     std::puts("VST3 editor loaded with preset text and Start SC control.");
+#else
+    std::puts("VST3 editor loaded with TimoxVasio track client controls.");
+#endif
     return 0;
 }

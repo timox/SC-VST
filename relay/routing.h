@@ -388,6 +388,24 @@ inline std::array<int, 2> routingFlags(const json& state, const std::vector<Cabl
     }
     return flags;
 }
+// Bridge flags "<send> <receive>": the track counts as connected as soon as an active route touches
+// this client's ports, whoever drew it (the plug-in's selectors or the TimoxVasio patchbay).
+inline std::array<int, 2> bridgeFlags(const json& state, const json& self, long long rate) {
+    std::array<int, 2> flags{};
+    if (self.is_null() || number(state.value("engine", json::object()), "sampleRate", -1) != rate) return flags;
+    std::set<std::string> outputs, inputs;
+    for (long long ch = 1; ch <= 2; ++ch)
+        for (bool stable : {true, false}) {
+            outputs.insert(endpoint(self, "output", ch, stable));
+            inputs.insert(endpoint(self, "input", ch, stable));
+        }
+    for (const auto& r : items(state, "routes")) {
+        if (r.value("mute", false)) continue;
+        if (outputs.count(field(r, "sourceEndpointId"))) flags[0] = 1;
+        if (inputs.count(field(r, "destinationEndpointId"))) flags[1] = 1;
+    }
+    return flags;
+}
 inline bool chainComplete(const json& state, const std::vector<Cable>& cables, long long rate) {
     for (const auto& c : cables) if (!routeActive(state, c)) return false;
     return number(state.value("engine", json::object()), "sampleRate", -1) == rate;

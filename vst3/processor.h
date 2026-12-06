@@ -17,7 +17,11 @@ class Processor final : public Steinberg::Vst::AudioEffect {
     Steinberg::uint32 chainMode=0;
     std::string selection="-\n-";
 #endif
+#ifdef SCFX_DIRECT
     bool routing=false;
+#else
+    bool routing=true;
+#endif
     void restore();
 public:
 #ifdef SCFX_DIRECT

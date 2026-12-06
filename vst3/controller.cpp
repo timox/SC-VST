@@ -292,7 +292,7 @@ class Editor final : public CPluginView {
         for (int i=0;i<2;++i) {
             keys[i]={"-"};
             SendDlgItemMessageW(panel,213+i,CB_RESETCONTENT,0,0);
-            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Sortie de la piste":L"Entrée de la piste"));
+            SendDlgItemMessageW(panel,213+i,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(i?L"Aucun envoi":L"Aucun retour (son de la piste)"));
         }
         std::istringstream lines(shownPorts);
         std::string line;
@@ -326,7 +326,6 @@ class Editor final : public CPluginView {
     }
     void action(int id) {
 #ifndef SCFX_DIRECT
-        if (id==212) {ctl->sendMessageID("chain-start"); return;}
         if (id==215) {
             for (int i=0;i<2;++i) {
                 auto selected=SendDlgItemMessageW(panel,213+i,CB_GETCURSEL,0,0);
@@ -380,8 +379,9 @@ class Editor final : public CPluginView {
 #ifdef SCFX_DIRECT
             self->style();
 #endif
+#ifdef SCFX_DIRECT
             self->list();
-#ifndef SCFX_DIRECT
+#else
             self->refreshPorts();
 #endif
             SetTimer(hwnd,1,700,nullptr); return TRUE;
