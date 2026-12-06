@@ -120,7 +120,8 @@ int main() {
     {
         Publisher publisher(api);
         publisher.set("scfx.a", report("Renoise · Basse"));
-        CHECK(publisher.waitPublished(std::chrono::seconds(5)));
+        CHECK(publisher.waitPublished(std::chrono::seconds(5)));      // sent; the engine applies it on its own
+        CHECK(engine.eventually([&] { return !engine.names("scfx.a").is_null(); }));
         auto names = engine.names("scfx.a");
         CHECK(names["sources"][0]["name"] == "Renoise · Basse" && names["clientId"] == "scfx.a" && names["revision"] == 1);
 
@@ -138,11 +139,15 @@ int main() {
         publisher.set("scfx.a.sc", sc);
         CHECK(engine.eventually([&] { return !engine.names("scfx.a.sc").is_null(); }));
 
-        // The engine drops names with the connection: the publisher reconnects and republishes both.
+        // The engine drops names with the connection. Nothing is retried on a timer: the names stay
+        // absent until the next change, which reconnects and republishes everything.
         engine.kick++;
-        CHECK(engine.eventually([&] { return engine.names("scfx.a").is_null() || engine.names("scfx.a")["revision"] > 3; }));
+        CHECK(engine.eventually([&] { return engine.names("scfx.a").is_null(); }));
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        CHECK(engine.names("scfx.a").is_null());
+        publisher.set("scfx.a", report("Renoise · Lead 2"));
         CHECK(engine.eventually([&] {
-            return engine.names("scfx.a")["sources"][0]["name"] == "Renoise · Lead" && !engine.names("scfx.a.sc").is_null(); }));
+            return engine.names("scfx.a")["sources"][0]["name"] == "Renoise · Lead 2" && !engine.names("scfx.a.sc").is_null(); }));
         CHECK(engine.names("scfx.a")["revision"] > 3);
 
         // Removing a client reconnects, so the engine forgets it while the other stays published.
