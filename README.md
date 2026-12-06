@@ -19,6 +19,29 @@ Deux effets stéréo VST3 pour Windows x64. Dans Renoise, utilisez **Direct** po
 
 ## Essayer Direct en une minute
 
+```mermaid
+flowchart LR
+    IN(["Entrée de la piste"])
+    OUT(["Sortie de la piste<br/>latence fixe : 64 échantillons"])
+    subgraph HOST["Hôte : Renoise, Live…"]
+        subgraph VST["Timox SC FX Direct · VST3"]
+            ED["Éditeur<br/>fonction { |input, a, b| … }<br/>curseurs nommés · @range · presets"]
+            ENG["scsynth embarqué<br/>libscsynth"]
+            MIX["Dry/Wet"]
+        end
+    end
+    LANG["sclang.exe<br/>SuperCollider 3.14.1 installé"]
+    IN --> ENG
+    IN --> MIX
+    ENG --> MIX
+    MIX --> OUT
+    ED -- "Évaluer le code" --> LANG
+    LANG -- "SynthDef compilé" --> ENG
+    ED -. "curseurs et automation" .-> ENG
+```
+
+Tout se passe dans le plug-in : `sclang` compile la fonction, puis le serveur SuperCollider embarqué traite le son de la piste. Direct n’utilise pas TimoxVasio.
+
 1. Si vous avez utilisé le ZIP manuel, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
 2. Faites jouer une boucle sur une piste stéréo et ouvrez **Timox SC FX Direct**. Si vous venez d’ajouter des presets, rouvrez la fenêtre de l’effet pour actualiser la liste.
 3. Dans **Preset**, choisissez **Direct - 4-10 ms - Clip du retard**, cliquez sur **Charger**, puis sur **Start SC**. Réglez **Dry/Wet** à 100 % et déplacez **commande**. Le timbre change au milieu de la course et se stabilise aux extrémités.
@@ -35,6 +58,30 @@ L’éditeur sombre affiche la toile des réglages, la charge CPU du FX et son n
 Pour installer les exemples depuis les sources, exécutez `python install-examples.py` à la racine du dépôt. Le script ajoute les fichiers manquants. [Parcourir les exemples Direct](examples/direct)
 
 ## La piste comme client TimoxVasio
+
+```mermaid
+flowchart LR
+    subgraph HOST["Hôte : Renoise"]
+        TR(["Piste"])
+        subgraph VST["TimoxVasio SC FX · VST3"]
+            MIX["Dry/Wet<br/>Mesurer la latence"]
+        end
+    end
+    RELAY["scfx-relay.exe<br/>client TimoxVasio<br/>« Renoise · Basse »"]
+    subgraph TV["Moteur TimoxVasio"]
+        PATCH["Patchbay"]
+    end
+    EXT["Autres clients<br/>SuperCollider · Ableton · Reaper<br/>sorties physiques"]
+    TR --> MIX
+    MIX == "envoi 1/2" ==> PATCH
+    PATCH == "retour 1/2" ==> MIX
+    PATCH == "câbles" ==> EXT
+    EXT == "câbles" ==> PATCH
+    VST -. "nom de piste · sélection IN/OUT" .-> RELAY
+    RELAY -. "slot · câbles · noms des ports" .-> PATCH
+```
+
+Les traits épais portent l’audio, les pointillés la commande. Le son de la piste passe directement du plug-in au moteur TimoxVasio ; le relais porte l’identité de la piste et pilote l’API, sans toucher au son.
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client à part, nommé d’après l’hôte et la piste (« Renoise · Basse »), avec un envoi (sorties 1/2) et un retour (entrées 1/2). Le traitement se trouve ailleurs : SuperCollider, une piste d’Ableton ou de Reaper, un autre logiciel ou une sortie physique, câblés dans le patchbay de TimoxVasio.
 
