@@ -3,6 +3,17 @@
 #if SCFX_EMBEDDED_SC
 #include "../direct/DspSheet.h"
 #include "../direct/EditorGraphics.h"
+#include "../direct/Declarations.h"
+#endif
+#include "PresetNames.h"
+#include <uxtheme.h>
+#include <shellapi.h>
+#include <atomic>
+#if SCFX_ROUTING
+#include "../session/VasioQuery.h"
+#include "../session/VasioOverview.h"
+#include <mutex>
+#include <thread>
 #endif
 #include "state.h"
 #include "public.sdk/source/common/pluginview.h"
@@ -38,6 +49,192 @@ class Editor final : public CPluginView {
     HWND panel=nullptr;
     bool filling=false;
     void put(int id,const std::string& value) { SetDlgItemTextW(panel,id,wide(value).c_str()); }
+    void putIfChanged(int id,const std::string& value) { if (text(panel,id)!=value) put(id,value); }
+    void show(int id,bool on) { ShowWindow(GetDlgItem(panel,id),on?SW_SHOWNA:SW_HIDE); }
+    // Top tab: 0 Principal, 1 Presets, 2 SC, 3 TimoxVasio (TimoxVasio SC FX only).
+    std::atomic<int> top{0};
+    void showP(int id,bool on) { show(id,on && top==0); }
+    static constexpr int principalIds[]={230,233,234,209,245,206,251,231,235
+#if SCFX_ROUTING
+        ,263,264,266,213,214,215,265
+#endif
+    };
+    static constexpr int dynamicIds[]={204,232,237,238,211,242,205,243,244,239,240,241,216,217,218,219,220,221,222,223,224,225,226,227,
+        252,253,254,320,321,322,323,324,325,326,327,328,329,330,331,332,333};
+    static constexpr int presetIds[]={280,201,202,203,281};
+    static constexpr int presetManageIds[]={282,283,284,285,286,287,288,289,290,291,292,294};
+    static constexpr int scIds[]={300,301,208,210,302,207,303};
+#if SCFX_ROUTING
+    static constexpr int vasioIds[]={310,311,315,312,316,262,260,313,314,317};
+#endif
+    bool managing=false, scLive=false, testing=false;
+    std::string scState, scMeter, scMessage;
+    void switchTop(int next) {
+        top=next;
+        for (int id:principalIds) show(id,false);
+        for (int id:dynamicIds) show(id,false);
+        for (int id:presetIds) show(id,next==1);
+        for (int id:presetManageIds) show(id,next==1 && managing);
+        show(293,next==1 && !managing);
+        for (int id:scIds) show(id,next==2);
+#if SCFX_ROUTING
+        for (int id:vasioIds) show(id,next==3);
+        if (next==3) refreshNow=true;
+#endif
+        if (next==0) {
+            for (int id:principalIds) show(id,true);
+#if SCFX_EMBEDDED_SC
+            page(tab); showMacros();
+#endif
+        }
+        if (next==1) {if (managing) fillManager(ctl->preset.name); else presetInfo();}
+        if (next==2) scReport();
+        for (int id=270;id<=273;++id) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
+    }
+    // ---- Presets
+    struct Stored { std::string name; std::filesystem::path path; };
+    std::vector<Stored> stored;
+    std::vector<std::string> shownNames;
+    std::string pendingDelete;
+    void scan() {
+        stored.clear();
+        std::error_code ec;
+        for (const auto& entry:std::filesystem::directory_iterator(library(),ec)) {
+            Preset p;
+            if (entry.path().extension()==L".scfx" && loadLocal(entry.path(),p)) stored.push_back({p.name,entry.path()});
+        }
+    }
+    const Stored* find(const std::string& name) const {
+        for (const auto& s:stored) if (s.name==name) return &s;
+        return nullptr;
+    }
+    static std::string summary(const Preset& p) {
+        std::ostringstream out;
+        out<<p.name<<"\r\n\r\n";
+#if SCFX_EMBEDDED_SC
+        const auto args=declarations(p.code);
+        out<<"Arguments : "<<(args.empty()?"aucun":"");
+        for (size_t i=0;i<args.size();++i)
+            out<<(i?", ":"")<<args[i].name<<" ["<<number(args[i].min)<<" .. "<<number(args[i].max)<<"]";
+        out<<"\r\n";
+#endif
+        out<<"Lancer SC au chargement : "<<(p.automatic?"oui":"non")<<"\r\nDry/Wet : "<<static_cast<int>(p.wet*100+0.5f)<<" %\r\n";
+        if (!p.notes.empty()) out<<"\r\nNotes d’écoute :\r\n"<<p.notes<<"\r\n";
+        auto code=p.code;
+        for (size_t i=0;(i=code.find('\n',i))!=code.npos;++i) if (!i || code[i-1]!='\r') {code.insert(i,1,'\r'); ++i;}
+        out<<"\r\nFonction :\r\n"<<code;
+        return out.str();
+    }
+    void presetInfo() {
+        scan();
+        put(293,"Preset en cours\r\n"+summary(ctl->preset)+"\r\n\r\n"+std::to_string(stored.size())+
+            " preset(s) enregistré(s). Gérer… permet de rechercher, sauver, dupliquer, renommer et supprimer.");
+    }
+    void fillManager(const std::string& select) {
+        scan();
+        std::vector<std::string> names;
+        for (const auto& s:stored) names.push_back(s.name);
+        shownNames=filterNames(names,text(panel,283));
+        HWND box=GetDlgItem(panel,284);
+        SendMessageW(box,LB_RESETCONTENT,0,0);
+        int index=-1;
+        for (size_t i=0;i<shownNames.size();++i) {
+            SendMessageW(box,LB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(shownNames[i]).c_str()));
+            if (shownNames[i]==select) index=static_cast<int>(i);
+        }
+        SendMessageW(box,LB_SETCURSEL,index,0);
+        readManaged();
+    }
+    const Stored* managed() const {
+        const auto i=SendDlgItemMessageW(panel,284,LB_GETCURSEL,0,0);
+        return i>=0 && static_cast<size_t>(i)<shownNames.size()?find(shownNames[i]):nullptr;
+    }
+    void readManaged() {
+        pendingDelete.clear(); put(290,"Supprimer");
+        const auto* s=managed();
+        Preset p;
+        if (s && loadLocal(s->path,p)) {put(286,s->name); put(294,summary(p));}
+        else put(294,stored.empty()?"Aucun preset enregistré.":"Sélectionnez un preset.");
+    }
+    void write(const Preset& preset,bool replace=true) {
+        auto path=presetPath(preset.name);
+        if (path.empty()) throw std::invalid_argument("name");
+        std::filesystem::create_directories(path.parent_path());
+        wchar_t tmp[MAX_PATH];
+        if (!GetTempFileNameW(path.parent_path().c_str(),L"scf",0,tmp)) throw std::runtime_error("temp");
+        auto data=preset.encode();
+        std::ofstream out(tmp,std::ios::binary);
+        out.write(data.data(),data.size()); out.close();
+        if (!out || !MoveFileExW(tmp,path.c_str(),(replace?MOVEFILE_REPLACE_EXISTING:0)|MOVEFILE_WRITE_THROUGH)) {
+            DeleteFileW(tmp); throw std::runtime_error("write");
+        }
+    }
+    void manage(int id) {
+        const auto name=text(panel,286);
+        const auto* s=managed();
+        if (id==291) {
+            std::error_code ec; std::filesystem::create_directories(library(),ec);
+            ShellExecuteW(nullptr,L"open",library().c_str(),nullptr,nullptr,SW_SHOWNORMAL); return;
+        }
+        if (id==287) {
+            if (!validName(name)) {put(292,"Nom invalide : 80 caractères au plus, sans < > : \" / \\ | ? *.");return;}
+            capture(); ctl->preset.name=name; write(ctl->preset); list(); fillManager(name);
+            put(292,"« "+name+" » sauvé avec l’état actuel."); return;
+        }
+        if (!s) {put(292,"Sélectionnez un preset dans la liste.");return;}
+        Preset p;
+        if (!loadLocal(s->path,p)) {put(292,"Lecture impossible : "+s->name);return;}
+        if (id==288) {
+            std::vector<std::string> names;
+            for (const auto& e:stored) names.push_back(e.name);
+            p.name=copyName(s->name,names);
+            if (p.name.empty() || !validName(p.name)) {put(292,"Aucun nom de copie disponible.");return;}
+            write(p,false); fillManager(p.name); put(292,"Copie créée : « "+p.name+" »."); return;
+        }
+        if (id==289) {
+            if (!validName(name)) {put(292,"Nom invalide.");return;}
+            if (name==s->name) {put(292,"Saisissez le nouveau nom dans le champ Nom.");return;}
+            if (find(name) || std::filesystem::exists(presetPath(name))) {put(292,"« "+name+" » existe déjà.");return;}
+            const auto old=s->name; const auto oldPath=s->path;
+            p.name=name; write(p,false);
+            if (!DeleteFileW(oldPath.c_str())) {
+                list(); fillManager(name); put(292,"Copie créée. Le fichier d’origine est toujours présent."); return;
+            }
+            if (ctl->preset.name==old) ctl->preset.name=name;
+            list(); fillManager(name); put(292,"« "+old+" » renommé en « "+name+" »."); return;
+        }
+        if (id==290) {
+            if (pendingDelete!=s->name) {
+                pendingDelete=s->name; put(290,"Confirmer");
+                put(292,"Cliquez sur Confirmer pour envoyer « "+s->name+" » à la corbeille.");return;
+            }
+            std::wstring from=s->path.wstring(); from.push_back(L'\0');
+            SHFILEOPSTRUCTW op{}; op.wFunc=FO_DELETE; op.pFrom=from.c_str();
+            op.fFlags=FOF_ALLOWUNDO|FOF_NOCONFIRMATION|FOF_SILENT|FOF_NOERRORUI;
+            const auto name=s->name;
+            const bool ok=!SHFileOperationW(&op) && !op.fAnyOperationsAborted;
+            list(); fillManager({});
+            put(292,ok?"« "+name+" » envoyé à la corbeille.":"Suppression impossible : "+name); return;
+        }
+    }
+    // ---- SC
+    void scReport() {
+        std::ostringstream out;
+        PWSTR known=nullptr;
+        std::filesystem::path root;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFiles,0,nullptr,&known))) {root=std::filesystem::path(known)/L"SuperCollider-3.14.1"; CoTaskMemFree(known);}
+        std::error_code ec;
+        const bool installed=!root.empty() && std::filesystem::is_regular_file(root/L"sclang.exe",ec) && std::filesystem::is_directory(root/L"plugins",ec);
+        out<<"Lien avec ce VST : "<<(scLive?"actif. Un graphe SC compilé traite le son de cette instance.":
+            "aucun graphe SC actif (arrêté, compilation en cours, échec ou attente de l’hôte).")<<"\r\n";
+        out<<"État : "<<(scState.empty()?"—":scState)<<"\r\nCharge : "<<(scMeter.empty()?"—":scMeter)<<"\r\n\r\n";
+        out<<"Installation : "<<(installed?"SuperCollider 3.14.1 trouvé ("+root.u8string()+").":
+            "SuperCollider 3.14.1 x64 introuvable dans Program Files : la fonction ne peut pas être compilée.")<<"\r\n";
+        out<<"Moteur : scsynth est intégré au plug-in (libscsynth, dans le processus de l’hôte). Aucun scsynth.exe n’est lancé ; "
+             "sclang.exe ne tourne que le temps d’une compilation.\r\n";
+        if (!scMessage.empty()) out<<"\r\nDernier message :\r\n"<<scMessage;
+        putIfChanged(301,out.str());
+    }
 #if SCFX_EMBEDDED_SC
     int tab=233;
     std::string displayedStatus;
@@ -106,7 +303,27 @@ class Editor final : public CPluginView {
         GetObjectW(reinterpret_cast<HFONT>(SendMessageW(panel,WM_GETFONT,0,0)),sizeof(font),&font);
         font.lfWeight=FW_BOLD; font.lfHeight=font.lfHeight*5/4;
         heading=CreateFontIndirectW(&font);
-        for (auto id:{250,251,235}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
+        for (auto id:{250,251,235,300,310}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
+        // Themed drop-down lists and check boxes ignore WM_CTLCOLOR* and stay light on the dark panel
+        // (the white IN/OUT selectors): they are drawn unthemed, with the panel colours.
+        for (auto id:{201,207,213,214,237}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
+        HWND declaredList=GetDlgItem(panel,320);
+        ListView_SetExtendedListViewStyle(declaredList,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
+        ListView_SetBkColor(declaredList,graphics::surface);ListView_SetTextBkColor(declaredList,graphics::surface);ListView_SetTextColor(declaredList,graphics::ink);
+        const wchar_t* declaredTitles[]={L"Argument",L"Minimum",L"Maximum",L"Unité (déduite)"};
+        const int declaredWidths[]={84,58,58,72};
+        for(int i=0;i<4;++i) {
+            RECT w{0,0,declaredWidths[i],0};MapDialogRect(panel,&w);
+            LVCOLUMNW col{};col.mask=LVCF_WIDTH|LVCF_TEXT;col.cx=w.right;col.pszText=const_cast<wchar_t*>(declaredTitles[i]);
+            SendMessageW(declaredList,LVM_INSERTCOLUMNW,i,reinterpret_cast<LPARAM>(&col));
+        }
+        put(303,"Signal de test : remplace la fonction par une sinusoïde de 440 Hz à −20 dBFS, compilée par sclang puis jouée "
+            "par le scsynth intégré. Le preset n’est pas modifié ; Arrêter le test recompile la fonction si SC était démarré. "
+            "Dry/Wet s’applique : à 0, le test est inaudible."
+#if SCFX_ROUTING
+            " Avec OUT sur un port TimoxVasio, le test sort sur ce port."
+#endif
+            );
         font.lfWeight=FW_NORMAL; font.lfHeight=font.lfHeight*4/5;
         wcscpy_s(font.lfFaceName,L"Consolas"); mono=CreateFontIndirectW(&font);
         SendDlgItemMessageW(panel,204,WM_SETFONT,reinterpret_cast<WPARAM>(mono),TRUE);
@@ -161,12 +378,18 @@ class Editor final : public CPluginView {
         MoveWindow(GetDlgItem(panel,232),box.left,box.top,box.right-box.left,box.bottom-box.top,TRUE);
     }
     void readHelpPage() {
+        // Entries: 0 analysis, 1 argument declarations, then one documentation page per SC class.
         const auto selected=SendDlgItemMessageW(panel,237,CB_GETCURSEL,0,0);
-        const bool summary=selected<=0 || static_cast<size_t>(selected)>helpClasses.size();
-        for (auto id:{239,240,241}) ShowWindow(GetDlgItem(panel,id),summary?SW_SHOWNA:SW_HIDE);
+        const bool declare=selected==1;
+        const bool docs=selected>=2 && static_cast<size_t>(selected-2)<helpClasses.size();
+        const bool summary=!declare && !docs;
+        for (auto id:{239,240,241}) showP(id,summary);
+        for (int id=320;id<=333;++id) showP(id,declare);
+        showP(232,!declare);
+        if (declare) {loadDeclarations();return;}
         detailArea(summary?193:75,264);
         if (summary) {readArgument();return;}
-        const auto& name=helpClasses[selected-1];
+        const auto& name=helpClasses[selected-2];
         PWSTR programFiles=nullptr;
         if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramFiles,0,nullptr,&programFiles))) {
             put(232,"Impossible de localiser Program Files.");return;
@@ -206,14 +429,91 @@ class Editor final : public CPluginView {
         }
         put(232,doc.str());
     }
+    // ---- Fiche DSP · Déclarer les arguments: the list edits a copy; "Régénérer les variables" writes
+    // the signature and the // @range lines into the function, nothing else.
+    std::vector<Declaration> declared;
+    static std::string withoutCR(std::string code) {code.erase(std::remove(code.begin(),code.end(),'\r'),code.end()); return code;}
+    void loadDeclarations() {
+        declared=declarations(withoutCR(text(panel,204)));
+        fillDeclarations(declared.empty()?-1:0);
+        put(333,"Modifiez la liste, puis Régénérer les variables réécrit |input, …| et les lignes // @range.");
+    }
+    void fillDeclarations(int select) {
+        HWND list=GetDlgItem(panel,320);
+        ListView_DeleteAllItems(list);
+        for (int i=0;i<static_cast<int>(declared.size());++i) {
+            const auto& d=declared[i];
+            std::string unit;
+            for (unsigned m=0;m<kMacroCount;++m) if (ctl->macroNames[m]==d.name && units[m]!="?") unit=units[m];
+            const std::string fields[]={d.name,number(d.min),number(d.max),unit};
+            for (int col=0;col<4;++col) {
+                auto value=wide(fields[col]);
+                LVITEMW item{};item.mask=LVIF_TEXT;item.iItem=i;item.iSubItem=col;item.pszText=value.data();
+                SendMessageW(list,col?LVM_SETITEMTEXTW:LVM_INSERTITEMW,i,reinterpret_cast<LPARAM>(&item));
+            }
+        }
+        if (select>=0 && select<static_cast<int>(declared.size())) {
+            ListView_SetItemState(list,select,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
+            ListView_EnsureVisible(list,select,FALSE);
+        }
+        readDeclaration();
+    }
+    int declarationIndex() const {return ListView_GetNextItem(GetDlgItem(panel,320),-1,LVNI_SELECTED);}
+    void readDeclaration() {
+        const int i=declarationIndex();
+        if (i<0 || static_cast<size_t>(i)>=declared.size()) return;
+        put(322,declared[i].name); put(324,number(declared[i].min)); put(326,number(declared[i].max));
+    }
+    bool row(Declaration& d) {
+        auto value=[&](int id,float& out) {
+            auto t=text(panel,id);
+            std::replace(t.begin(),t.end(),',','.');
+            std::istringstream in(t); in.imbue(std::locale::classic());
+            return static_cast<bool>(in>>out) && (in>>std::ws).eof();
+        };
+        d.name=text(panel,322);
+        d.name.erase(0,d.name.find_first_not_of(" \t")); d.name.erase(d.name.find_last_not_of(" \t")+1);
+        if (!value(324,d.min) || !value(326,d.max)) {put(333,"Minimum et maximum : nombres, par exemple 0.004 ou 12000.");return false;}
+        return true;
+    }
+    void declare(int id) {
+        int i=declarationIndex();
+        const bool selected=i>=0 && static_cast<size_t>(i)<declared.size();
+        auto previous=declared;
+        if (id==327 || id==328) {
+            Declaration d;
+            if (!row(d)) return;
+            if (id==327) {declared.push_back(d); i=static_cast<int>(declared.size())-1;}
+            else if (selected) declared[i]=d;
+            else {put(333,"Sélectionnez la ligne à modifier.");return;}
+        } else if (!selected) {put(333,"Sélectionnez une ligne.");return;}
+        else if (id==329) {declared.erase(declared.begin()+i); i=std::min(i,static_cast<int>(declared.size())-1);}
+        else if (id==330 && i>0) {std::swap(declared[i],declared[i-1]); --i;}
+        else if (id==331 && i+1<static_cast<int>(declared.size())) {std::swap(declared[i],declared[i+1]); ++i;}
+        const auto error=validate(declared);
+        if (!error.empty()) {declared=previous; put(333,error); return;}
+        fillDeclarations(i);
+        put(333,"Liste modifiée. Régénérer les variables l’écrit dans le code.");
+    }
+    void regenerateCode() {
+        const auto error=validate(declared);
+        if (!error.empty()) {put(333,error);return;}
+        auto code=regenerate(withoutCR(text(panel,204)),declared);
+        for (size_t i=0;(i=code.find('\n',i))!=code.npos;i+=2) code.insert(i,1,'\r');
+        filling=true; put(204,code); filling=false;
+        capture(); refreshModel(); checkAnnotations(); ctl->command("settings");
+        fillDeclarations(declarationIndex());
+        put(333,std::to_string(declared.size())+" argument(s) écrits dans le code. Évaluer le code pour l’entendre.");
+    }
     void page(int next) {
         tab=next;
         const bool inspector=next==234;
         RECT area{10,inspector?73:54,287,next==230?264:167}; MapDialogRect(panel,&area);
         MoveWindow(GetDlgItem(panel,232),area.left,area.top,area.right-area.left,area.bottom-area.top,TRUE);
-        for (auto id:{237,238}) ShowWindow(GetDlgItem(panel,id),inspector?SW_SHOWNA:SW_HIDE);
-        for (auto id:{211,242,205,243,244}) ShowWindow(GetDlgItem(panel,id),next==233?SW_SHOWNA:SW_HIDE);
-        for (auto id:{239,240,241}) ShowWindow(GetDlgItem(panel,id),SW_HIDE);
+        for (auto id:{237,238}) showP(id,inspector);
+        for (auto id:{211,242,205,243,244}) showP(id,next==233);
+        for (auto id:{239,240,241}) showP(id,false);
+        for (int id=320;id<=333;++id) showP(id,false);
         if (inspector) {
             rows.clear();helpClasses.clear();
             sheet=dspSheet(text(panel,204),nullptr,&helpClasses,&rows);
@@ -221,6 +521,7 @@ class Editor final : public CPluginView {
             auto combo=GetDlgItem(panel,237);
             SendMessageW(combo,CB_RESETCONTENT,0,0);
             SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Analyse de la fonction"));
+            SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"Déclarer les arguments et leurs bornes"));
             for (const auto& name:helpClasses) {
                 auto title=wide("Documentation · "+name);
                 SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(title.c_str()));
@@ -242,13 +543,27 @@ class Editor final : public CPluginView {
             "LIRE LA TOILE\r\nChaque axe représente un réglage, dont Dry/Wet. Centre = minimum, bord = maximum. Déplacez un curseur ou relisez une automation pour comparer leurs mouvements. Avec un ou deux axes, les points restent lisibles sur des anneaux.\r\n\r\n"
             "FICHE DSP\r\nLa liste Aide SC donne accès aux pages locales des classes de la formule. La fiche analyse le texte affiché. Une constante à exposer peut devenir un argument. Un temps maximal de délai ou une fenêtre de PitchShift reste fixé à la création. Les annotations SCMixer décrivent ses modèles de référence.\r\n\r\n"
             "CPU DSP ET UGENS\r\nLe pourcentage indique le temps de rendu de cette instance rapporté à la durée audio, sur environ 250 ms. 100 % consomme tout le temps disponible. Le nombre d’UGens provient du graphe compilé, expansion stéréo comprise. Le tiret indique une mesure indisponible.");
-        ShowWindow(GetDlgItem(panel,204),next==233?SW_SHOWNA:SW_HIDE);
-        ShowWindow(GetDlgItem(panel,232),next==233?SW_HIDE:SW_SHOWNA);
+        showP(204,next==233);
+        if (next!=234) showP(232,next!=233);
         for(auto id:{230,233,234}) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
     }
     void draw(const DRAWITEMSTRUCT& d) {
+        if (d.CtlID>=270 && d.CtlID<=273) {
+            graphics::button(d,static_cast<int>(d.CtlID)-270==top);
+            if (d.CtlID==272) {
+                // SC state in the tab title: green when a compiled graph processes this instance.
+                const auto dc=d.hDC; const int saved=SaveDC(dc);
+                const int cy=(d.rcItem.top+d.rcItem.bottom)/2, x=d.rcItem.left+9, r=4;
+                SelectObject(dc,GetStockObject(DC_PEN)); SelectObject(dc,GetStockObject(DC_BRUSH));
+                const COLORREF led=scLive?RGB(76,201,110):RGB(240,154,38);
+                SetDCPenColor(dc,led); SetDCBrushColor(dc,led);
+                Ellipse(dc,x-r,cy-r,x+r,cy+r);
+                RestoreDC(dc,saved);
+            }
+            return;
+        }
         if (d.CtlID!=231) {
-            graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==209);
+            graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==209 || d.CtlID==332 || (d.CtlID==302 && testing));
             return;
         }
         std::vector<std::wstring> labels;
@@ -275,16 +590,14 @@ class Editor final : public CPluginView {
                 if (!units[i].empty() && units[i]!="?") limits<<" "<<units[i];
                 put(224+s,limits.str());
             }
-            ShowWindow(GetDlgItem(panel,224+s),mode);
-            ShowWindow(GetDlgItem(panel,220+s),mode);
-            ShowWindow(GetDlgItem(panel,216+s),mode);
+            for (int id:{224,220,216}) showP(id+static_cast<int>(s),mode!=SW_HIDE);
         }
         const auto pager=pages>1?SW_SHOWNA:SW_HIDE;
         if (pages>1) {
             const auto first=macroPage*kMacroSlots+1, last=std::min(first+kMacroSlots-1,namedMacros());
             put(254,"Curseurs "+std::to_string(first)+"–"+std::to_string(last)+" sur "+std::to_string(namedMacros()));
         }
-        for (auto id:{252,253,254}) ShowWindow(GetDlgItem(panel,id),pager);
+        for (auto id:{252,253,254}) showP(id,pager!=SW_HIDE);
         InvalidateRect(GetDlgItem(panel,231),nullptr,FALSE);
     }
 #endif
@@ -344,6 +657,47 @@ class Editor final : public CPluginView {
         }
     }
 #endif
+#if SCFX_ROUTING
+    // TimoxVasio tab: GET /api/v1/state off the UI thread, every 2 s while the tab is shown.
+    std::thread poller;
+    std::atomic<bool> quit{false}, refreshNow{false};
+    std::mutex overviewMutex;
+    VasioOverview overview;
+    bool overviewFresh=false;
+    void startPolling() {
+        if (poller.joinable()) return;
+        quit=false;
+        poller=std::thread([this] {
+            while (!quit) {
+                if (top==3 || refreshNow.exchange(false)) {
+                    std::string body;
+                    const bool reachable=fetchVasioState(body);
+                    auto next=vasioOverview(reachable,body);
+                    std::lock_guard<std::mutex> lock(overviewMutex);
+                    overview=std::move(next); overviewFresh=true;
+                }
+                for (int i=0;i<20 && !quit && !refreshNow;++i) Sleep(100);
+            }
+        });
+    }
+    void stopPolling() {quit=true; if (poller.joinable()) poller.join();}
+    void showOverview() {
+        VasioOverview view;
+        {
+            std::lock_guard<std::mutex> lock(overviewMutex);
+            if (!overviewFresh) return;
+            view=overview; overviewFresh=false;
+        }
+        putIfChanged(311,view.engine);
+        std::string routes;
+        for (const auto& r:view.routes) routes+=(routes.empty()?"":"\r\n")+r;
+        putIfChanged(312,view.reachable?(routes.empty()?"Aucune route.":routes):"—");
+        putIfChanged(315,"Routes déployées dans TimoxVasio : "+std::to_string(view.routes.size())+
+            (view.instanceRoutes?", dont "+std::to_string(view.instanceRoutes)+" demandées par SC FX [SC FX]":""));
+    }
+#else
+    void showOverview() {}
+#endif
     void list() {
         SendDlgItemMessageW(panel,201,CB_RESETCONTENT,0,0);
         std::error_code ec;
@@ -366,21 +720,18 @@ class Editor final : public CPluginView {
             ctl->applyRoutes(); return;
         }
 #endif
-        if (id==210) { ctl->command("stop"); return; }
+        if (id==210) {
+            ctl->command("stop");
+            if (testing) {testing=false; put(302,"Signal de test 440 Hz"); InvalidateRect(GetDlgItem(panel,302),nullptr,FALSE);}
+            return;
+        }
+        if ((id==208 || id==209) && testing) {testing=false; put(302,"Signal de test 440 Hz");}
         capture();
         if (id==203) {
-            auto path=presetPath(ctl->preset.name);
-            if (path.empty()) {put(211,"Nom de preset invalide.");return;}
-            std::filesystem::create_directories(path.parent_path());
-            wchar_t tmp[MAX_PATH];
-            if (!GetTempFileNameW(path.parent_path().c_str(),L"scf",0,tmp)) throw std::runtime_error("temp");
-            auto data=ctl->preset.encode();
-            std::ofstream out(tmp,std::ios::binary);
-            out.write(data.data(),data.size()); out.close();
-            if (!out || !MoveFileExW(tmp,path.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
-                DeleteFileW(tmp); throw std::runtime_error("write");
-            }
+            if (presetPath(ctl->preset.name).empty()) {put(211,"Nom de preset invalide."); put(293,"Nom de preset invalide.");return;}
+            write(ctl->preset);
             list();
+            if (top==1 && !managing) presetInfo();
         } else if (id==202) {
             if (!loadLocal(presetPath(ctl->preset.name),ctl->preset)) {put(211,"Preset introuvable.");return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
@@ -392,6 +743,7 @@ class Editor final : public CPluginView {
             }
 #endif
             display();
+            if (top==1 && !managing) presetInfo();
         }
 #if SCFX_EMBEDDED_SC
         if (id==208 || id==209) {refreshModel();}
@@ -413,6 +765,10 @@ class Editor final : public CPluginView {
 #if SCFX_EMBEDDED_SC
             self->list();
 #endif
+            self->switchTop(0);
+#if SCFX_ROUTING
+            self->startPolling();
+#endif
 #if SCFX_ROUTING
             self->refreshPorts();
 #endif
@@ -424,12 +780,13 @@ class Editor final : public CPluginView {
         if (m==WM_CTLCOLORSTATIC || m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || m==WM_CTLCOLORBTN) {
             const auto dc=reinterpret_cast<HDC>(w);
             const int id=GetDlgCtrlID(reinterpret_cast<HWND>(l));
-            const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232 || id==211;
+            const bool field=m==WM_CTLCOLOREDIT || m==WM_CTLCOLORLISTBOX || id==232 || id==211 || id==262 || id==293 ||
+                id==294 || id==301 || id==311 || id==312;
             SetBkColor(dc,field?graphics::surface:graphics::background);
             const auto macro=id>=220 && id<224?self->slotMacro(id-220):kMacroCount;
             const bool linked=self->tab==234 && macro<kMacroCount &&
                 std::find(self->selectedControls.begin(),self->selectedControls.end(),self->ctl->macroNames[macro])!=self->selectedControls.end();
-            SetTextColor(dc,linked || id==235 || id==236 || id==250?graphics::accent:graphics::ink);
+            SetTextColor(dc,linked || id==235 || id==236 || id==250 || id==300 || id==310 || id==263?graphics::accent:graphics::ink);
             return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
         }
         if (m==WM_DRAWITEM) {self->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
@@ -438,6 +795,7 @@ class Editor final : public CPluginView {
             if (nm->idFrom==239 && nm->code==LVN_ITEMCHANGED && self->tab==234) {
                 self->readArgument();return TRUE;
             }
+            if (nm->idFrom==320 && nm->code==LVN_ITEMCHANGED) {self->readDeclaration();return TRUE;}
             if (nm->code==NM_CUSTOMDRAW && (nm->idFrom==206 || (nm->idFrom>=216 && nm->idFrom<=219))) {
                 SetWindowLongPtrW(hwnd,DWLP_MSGRESULT,graphics::slider(*reinterpret_cast<NMCUSTOMDRAW*>(l)));return TRUE;
             }
@@ -453,7 +811,7 @@ class Editor final : public CPluginView {
                     if (index>=0 && static_cast<size_t>(index)<self->rows.size()) {
                         const auto found=std::find(self->helpClasses.begin(),self->helpClasses.end(),self->rows[index].scClass);
                         if (found!=self->helpClasses.end()) {
-                            SendDlgItemMessageW(hwnd,237,CB_SETCURSEL,1+(found-self->helpClasses.begin()),0);
+                            SendDlgItemMessageW(hwnd,237,CB_SETCURSEL,2+(found-self->helpClasses.begin()),0);
                             self->readHelpPage();
                         }
                     }
@@ -466,8 +824,27 @@ class Editor final : public CPluginView {
                 if ((id==230 || id==233 || id==234) && HIWORD(w)==BN_CLICKED) {
                     self->page(id);return TRUE;
                 }
+                if (id>=327 && id<=331 && HIWORD(w)==BN_CLICKED) {self->declare(id);return TRUE;}
+                if (id==332 && HIWORD(w)==BN_CLICKED) {self->regenerateCode();return TRUE;}
 #endif
+                if (id>=270 && id<=273 && HIWORD(w)==BN_CLICKED) {self->switchTop(id-270);return TRUE;}
+                if (id==281 && HIWORD(w)==BN_CLICKED) {self->managing=!self->managing; self->switchTop(1);return TRUE;}
+                if (id>=287 && id<=291 && HIWORD(w)==BN_CLICKED) {self->manage(id);return TRUE;}
+                if (id==283 && HIWORD(w)==EN_CHANGE) {self->fillManager(text(hwnd,286));return TRUE;}
+                if (id==284 && HIWORD(w)==LBN_SELCHANGE) {self->readManaged();return TRUE;}
+                if (id==284 && HIWORD(w)==LBN_DBLCLK) {
+                    if (const auto* s=self->managed()) {self->put(201,s->name); self->action(202);}
+                    return TRUE;
+                }
+                if (id==302 && HIWORD(w)==BN_CLICKED) {
+                    self->testing=!self->testing;
+                    self->put(302,self->testing?"Arrêter le test":"Signal de test 440 Hz");
+                    self->ctl->sendMessageID(self->testing?"test-on":"test-off");
+                    return TRUE;
+                }
 #if SCFX_ROUTING
+                if (id==313 && HIWORD(w)==BN_CLICKED) {self->put(317,openVasioApplication());return TRUE;}
+                if (id==314 && HIWORD(w)==BN_CLICKED) {self->refreshNow=true;return TRUE;}
                 if (id==260 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if ((id==213 || id==214) && HIWORD(w)==CBN_SELCHANGE) {
                     const int i=id-213;
@@ -516,10 +893,15 @@ class Editor final : public CPluginView {
                     const auto first=status.find('\n');
                     const auto second=first==status.npos?status.npos:status.find('\n',first+1);
                     if (second!=status.npos) {
-                        self->put(235,status.substr(0,first));
-                        self->put(236,status.substr(first+1,second-first-1));
-                        const auto diagnostic=status.substr(second+1);
-                        if (text(hwnd,211)!=diagnostic) self->put(211,diagnostic);
+                        self->scMeter=status.substr(0,first);
+                        self->scState=status.substr(first+1,second-first-1);
+                        self->scMessage=status.substr(second+1);
+                        self->put(235,self->scMeter);
+                        self->put(236,self->scState);
+                        if (text(hwnd,211)!=self->scMessage) self->put(211,self->scMessage);
+                        const bool live=self->scState.rfind("SC actif",0)==0;
+                        if (live!=self->scLive) {self->scLive=live; InvalidateRect(GetDlgItem(hwnd,272),nullptr,FALSE);}
+                        if (self->top==2) self->scReport();
                     }
                     self->displayedStatus=status;
                 }
@@ -527,7 +909,14 @@ class Editor final : public CPluginView {
                 self->syncSliders();
 #endif
 #if SCFX_ROUTING
-                if (text(hwnd,262)!=self->ctl->bridgeStatus) self->put(262,self->ctl->bridgeStatus);
+                {
+                    auto status=self->ctl->bridgeStatus;
+                    for (size_t i=0;(i=status.find('\n',i))!=status.npos;++i) if (!i || status[i-1]!='\r') {status.insert(i,1,'\r'); ++i;}
+                    self->putIfChanged(262,status);
+                    const auto line=self->ctl->bridgeStatus.substr(0,self->ctl->bridgeStatus.find('\n'));
+                    self->putIfChanged(265,line);
+                }
+                self->showOverview();
 #endif
                 SendDlgItemMessageW(hwnd,206,TBM_SETPOS,TRUE,static_cast<int>(100*self->ctl->getParamNormalized(kWet)+0.5));
             }
@@ -536,7 +925,11 @@ class Editor final : public CPluginView {
     }
 public:
 #if SCFX_EMBEDDED_SC
-    ~Editor() override {DeleteObject(bg); DeleteObject(edit); DeleteObject(heading); DeleteObject(mono);}
+    ~Editor() override {
+#if SCFX_ROUTING
+        stopPolling();
+#endif
+        DeleteObject(bg); DeleteObject(edit); DeleteObject(heading); DeleteObject(mono);}
 #endif
     explicit Editor(Controller* c):ctl(c) { rect={0,0,650,450}; }
     tresult PLUGIN_API isPlatformTypeSupported(FIDString type) override {
@@ -555,6 +948,9 @@ public:
         return CPluginView::attached(parent,type);
     }
     tresult PLUGIN_API removed() override {
+#if SCFX_ROUTING
+        stopPolling();
+#endif
         if (panel) {capture();ctl->command("settings");DestroyWindow(panel);panel=nullptr;}
         return CPluginView::removed();
     }

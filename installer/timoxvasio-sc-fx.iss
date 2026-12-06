@@ -5,7 +5,7 @@
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
-  #define Version "1.0.0"
+  #define Version "1.2.0"
 #endif
 #define Bundle Product + ".vst3"
 #ifndef Payload
@@ -98,7 +98,8 @@ begin
   end;
 end;
 
-{ Highest version of an installed program whose name contains "TimoxVasio", or '' when none. }
+{ Highest version of an installed program whose name contains "TimoxVasio", or '' when none.
+  "TimoxVasio SC FX" (this plug-in) is not the engine and is skipped. }
 function InstalledTimoxVasio: string;
 var
   Roots: array[0..2] of Integer;
@@ -113,7 +114,7 @@ begin
     if RegGetSubkeyNames(Roots[R], UninstallKey, Names) then
       for I := 0 to GetArrayLength(Names) - 1 do
         if RegQueryStringValue(Roots[R], UninstallKey + '\' + Names[I], 'DisplayName', Name) and
-           (Pos('timoxvasio', Lowercase(Name)) > 0) and
+           (Pos('timoxvasio', Lowercase(Name)) > 0) and (Pos('sc fx', Lowercase(Name)) = 0) and
            RegQueryStringValue(Roots[R], UninstallKey + '\' + Names[I], 'DisplayVersion', Version) and
            ((Result = '') or (CompareVersions(Version, Result) > 0)) then
           Result := Version;

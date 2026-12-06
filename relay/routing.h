@@ -157,14 +157,22 @@ inline void devicePairs(std::vector<PortPair>& out, const json& ports, const std
         }
     }
 }
+// `excluded`: processes that belong to the instance itself (host, relay and anything the relay started),
+// never offered as IN or OUT so the plug-in cannot route into its own engine.
+inline std::vector<PortPair> routerPorts(const json& state, const std::set<std::uint32_t>& excluded,
+                                         const std::vector<AudioApp>& apps, const std::string& instanceId);
 inline std::vector<PortPair> routerPorts(const json& state, std::uint32_t ownerPid, std::uint32_t bridgePid,
+                                         const std::vector<AudioApp>& apps, const std::string& instanceId) {
+    return routerPorts(state, std::set<std::uint32_t>{ownerPid, bridgePid}, apps, instanceId);
+}
+inline std::vector<PortPair> routerPorts(const json& state, const std::set<std::uint32_t>& excluded,
                                          const std::vector<AudioApp>& apps, const std::string& instanceId) {
     std::vector<PortPair> out;
     for (const auto& driver : items(state, "virtualDrivers")) {
         if (field(driver, "id") != "TimoxVasio") continue;
         for (const auto& client : items(driver, "clients")) {
             const auto pid = number(client, "pid", -1);
-            if (pid == ownerPid || pid == bridgePid) continue;
+            if (pid >= 0 && excluded.count(static_cast<std::uint32_t>(pid))) continue;
             for (const std::string leg : {"receive", "send"}) {
                 const std::string direction = leg == "receive" ? "output" : "input";
                 const auto& channels = items(client, (direction + "Channels").c_str());
@@ -191,8 +199,7 @@ inline std::vector<PortPair> routerPorts(const json& state, std::uint32_t ownerP
         devicePairs(out, items(driver, "outputEndpoints"), "send", field(driver, "name"));
     }
     for (const auto& app : apps) {
-        if (app.imagePath.empty() || app.creationTime.empty() || !app.processId ||
-            app.processId == ownerPid || app.processId == bridgePid) continue;
+        if (app.imagePath.empty() || app.creationTime.empty() || !app.processId || excluded.count(app.processId)) continue;
         const auto pid = std::to_string(app.processId);
         const auto id = "scfx_" + instanceId + "_" + pid + "_" + app.creationTime;
         const auto left = "wasapi:" + id + ":input:1", right = "wasapi:" + id + ":input:2";

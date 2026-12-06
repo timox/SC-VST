@@ -35,12 +35,23 @@ L’éditeur fait compiler la fonction par `sclang` (SuperCollider installé), p
 
 1. Si vous avez utilisé le ZIP manuel, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
 2. Faites jouer une boucle sur une piste stéréo et ouvrez **Timox SC FX Direct**. Si vous venez d’ajouter des presets, rouvrez la fenêtre de l’effet pour actualiser la liste.
-3. Dans **Preset**, choisissez **Direct - 4-10 ms - Clip du retard**, cliquez sur **Charger**, puis sur **Start SC**. Réglez **Dry/Wet** à 100 % et déplacez **commande**. Le timbre change au milieu de la course et se stabilise aux extrémités.
+3. Onglet **Presets** : choisissez **Direct - 4-10 ms - Clip du retard** et cliquez sur **Charger**. Onglet **SC** : cliquez sur **Start SC**. Revenez à l’onglet **Principal**. Réglez **Dry/Wet** à 100 % et déplacez **commande**. Le timbre change au milieu de la course et se stabilise aux extrémités.
 4. Modifiez la formule sur plusieurs lignes dans **Fonction SuperCollider**, puis cliquez sur **Évaluer le code** pour écouter la modification.
 
 Le ZIP contient 89 presets, dont 37 exemples Direct commentés. Le guide explique comment nommer et automatiser les curseurs, borner une durée ou un diviseur et enregistrer ses propres presets. [Lire le guide utilisateur de Direct](docs/guide-direct.md)
 
-L’éditeur sombre affiche la toile des réglages, la charge CPU du FX et son nombre d’UGens. **Fiche DSP** identifie les arguments du code et **Aide** ouvre le mémo intégré.
+### Onglets de l’éditeur
+
+| Onglet | Contenu |
+|---|---|
+| **Principal** | Fonction, Fiche DSP, Syntaxe du VST, Évaluer le code, Dry/Wet, curseurs et toile des réglages. Dans TimoxVasio SC FX, les sélecteurs IN et OUT en bas. |
+| **Presets** | Liste, **Charger**, **Sauver**. **Gérer…** ouvre le panneau : rechercher, sauver sous un nom, dupliquer, renommer, supprimer (vers la corbeille), ouvrir le dossier. Un double-clic charge le preset. |
+| **SC** | Voyant dans le titre : vert quand un graphe SC compilé traite le son de l’instance, orange sinon. État de la compilation, charge, installation de SuperCollider, dernier message. **Start SC**, **Stop**, **Lancer SC au chargement**, **Signal de test 440 Hz**. |
+| **TimoxVasio** | TimoxVasio SC FX seulement. Disponibilité de l’API et format du moteur, routes déployées (celles des instances SC FX sont marquées `[SC FX]`), état du client de la piste, **Mesurer la latence**, **Ouvrir TimoxVasio**. |
+
+Le **signal de test** remplace la fonction par une sinusoïde de 440 Hz, compilée par `sclang` et jouée par le serveur embarqué : il vérifie toute la chaîne SC sans toucher au preset. **Start SC** ne relance pas une compilation déjà en cours pour le même code, et l’effet reste en place quand l’hôte suspend puis réactive le plug-in à la même fréquence.
+
+**Fiche DSP** identifie les arguments du code. Son entrée **Déclarer les arguments et leurs bornes** liste les arguments avec leur minimum et leur maximum : on les ajoute, modifie, retire ou réordonne, puis **Régénérer les variables** réécrit `|input, …|` et les lignes `// @range` dans la fonction. Le corps de la fonction et les valeurs par défaut déjà écrites sont conservés. L’unité affichée est déduite du code et n’est pas modifiable.
 
 ![SC FX Direct dans Renoise avec le preset Hauteur - Detune v2, les réglages gauche et droite et leur profil.](docs/images/direct-renoise-detune.png)
 
@@ -52,7 +63,7 @@ Pour installer les exemples depuis les sources, exécutez `python install-exampl
 
 ![TimoxVasio SC FX : la fonction SuperCollider prend sa source (IN) et envoie son résultat (OUT) soit sur la piste, soit vers un port TimoxVasio.](docs/images/schema-usage-timoxvasio.png)
 
-L’éditeur est celui de Direct (fonction, curseurs nommés, `@range`, presets, Fiche DSP, Start SC, Évaluer le code). Le cadre **TimoxVasio** en dessous choisit d’où vient le son traité (IN) et où va le résultat (OUT). Depuis l’hôte, il utilise ainsi le routage TimoxVasio sans ouvrir l’interface principale de TimoxVasio.
+L’éditeur est celui de Direct, avec un onglet **TimoxVasio** en plus. Les sélecteurs IN et OUT, en bas de l’onglet **Principal**, choisissent d’où vient le son traité (IN) et où va le résultat (OUT). Depuis l’hôte, il utilise ainsi le routage TimoxVasio sans ouvrir l’interface principale de TimoxVasio.
 
 ### Cas d’usage
 
@@ -68,15 +79,15 @@ Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent t
 
 ### Mise en œuvre
 
-Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
+Les listes IN et OUT n’affichent jamais l’hôte, le relais de l’instance ni les processus qu’il a lancés. Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
 
-Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne d’état du cadre indique l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Si TimoxVasio n’est pas lancé ou redémarre, le plug-in réessaie de lui-même toutes les quelques secondes et repose ses routes.
+Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne sous les sélecteurs, et l’onglet **TimoxVasio**, indiquent l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Si TimoxVasio n’est pas lancé ou redémarre, le plug-in réessaie de lui-même toutes les quelques secondes et repose ses routes.
 
-Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.2, le cadre affiche une erreur et le plug-in réessaie toutes les 5 secondes. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.2, l’état affiche une erreur et le plug-in réessaie toutes les 5 secondes. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
 
-**Mesurer la latence** envoie un signal de test de 31 échantillons sur OUT et reconnaît sa signature sur IN, inversion de polarité comprise. Il faut donc que IN et OUT soient des ports et que le son revienne de OUT vers IN (par exemple OUT vers un autre logiciel, et IN depuis sa sortie). Un traitement qui déforme fortement cette signature peut empêcher la mesure, et le signal s’entend au bout de la chaîne. Le résultat est affiché ; la latence annoncée à l’hôte reste celle du moteur SuperCollider, comme pour Direct.
+**Mesurer la latence** (onglet TimoxVasio) envoie un signal de test de 31 échantillons sur OUT et reconnaît sa signature sur IN, inversion de polarité comprise. Il faut donc que IN et OUT soient des ports et que le son revienne de OUT vers IN (par exemple OUT vers un autre logiciel, et IN depuis sa sortie). Un traitement qui déforme fortement cette signature peut empêcher la mesure, et le signal s’entend au bout de la chaîne. Le résultat est affiché ; la latence annoncée à l’hôte reste celle du moteur SuperCollider, comme pour Direct.
 
 ### Installation de TimoxVasio SC FX
 

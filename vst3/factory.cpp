@@ -1,9 +1,6 @@
 #include "processor.h"
 #include "controller.h"
 #include "public.sdk/source/main/pluginfactory_constexpr.h"
-#ifndef SCFX_VERSION
-#define SCFX_VERSION "1.0.0"
-#endif
 using namespace timox::scfx;
 BEGIN_FACTORY_DEF("TimoxVasio","https://github.com/timox/SC-VST","",2)
 DEF_CLASS(ProcessorUid,Steinberg::PClassInfo::kManyInstances,kVstAudioEffectClass,

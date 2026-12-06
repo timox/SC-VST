@@ -203,6 +203,38 @@ int wmain(int argc,wchar_t** argv) {
         !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,260) || !GetDlgItem(dlg,262)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
+    // Top tabs: each one shows its own controls only; Principal comes back as it was.
+    auto visible=[&](int id){return (GetWindowLongPtrW(GetDlgItem(dlg,id),GWL_STYLE)&WS_VISIBLE)!=0;};
+    if (!GetDlgItem(dlg,270) || !GetDlgItem(dlg,271) || !GetDlgItem(dlg,272) || !visible(204) || visible(208) || visible(201)) return 20;
+    SendDlgItemMessageW(dlg,271,BM_CLICK,0,0);
+    if (!visible(201) || !visible(293) || visible(204) || visible(284)) return 21;
+    SendDlgItemMessageW(dlg,281,BM_CLICK,0,0);
+    if (!visible(284) || !visible(287) || visible(293)) return 21;
+    SendDlgItemMessageW(dlg,272,BM_CLICK,0,0);
+    if (!visible(208) || !visible(302) || !visible(207) || visible(201) || visible(284)) return 22;
+#ifndef SCFX_DIRECT
+    SendDlgItemMessageW(dlg,273,BM_CLICK,0,0);
+    if (!visible(260) || !visible(312) || !visible(313) || visible(208) || visible(213)) return 23;
+#else
+    if (GetDlgItem(dlg,273)) return 23;
+#endif
+    SendDlgItemMessageW(dlg,270,BM_CLICK,0,0);
+    if (!visible(204) || visible(208) || visible(302)) return 24;
+    // Fiche DSP: declare an argument, then "Régénérer les variables" rewrites the code.
+    SetDlgItemTextW(dlg,204,L"{ |input| input * 0.5 }");
+    SendDlgItemMessageW(dlg,234,BM_CLICK,0,0);
+    SendDlgItemMessageW(dlg,237,CB_SETCURSEL,1,0);
+    SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(237,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,237)));
+    if (!visible(320) || !visible(332) || visible(239)) return 25;
+    SetDlgItemTextW(dlg,322,L"gain"); SetDlgItemTextW(dlg,324,L"0"); SetDlgItemTextW(dlg,326,L"2,5");
+    SendDlgItemMessageW(dlg,327,BM_CLICK,0,0);
+    SendDlgItemMessageW(dlg,332,BM_CLICK,0,0);
+    {
+        wchar_t code[256]{};
+        GetDlgItemTextW(dlg,204,code,256);
+        if (std::wstring(code)!=L"// @range gain 0 2.5\r\n{ |input, gain| input * 0.5 }") return 26;
+    }
+    SendDlgItemMessageW(dlg,233,BM_CLICK,0,0);
 #ifdef SCFX_DIRECT
     SetDlgItemTextW(dlg,204,L"// commentaire\r\n@range gain 0 1\r\n{ |input, gain| input * gain }");
     // WM_SETTEXT on a multiline edit does not send the user-edit EN_CHANGE notification.
@@ -241,7 +273,7 @@ int wmain(int argc,wchar_t** argv) {
     GetDlgItemTextW(dlg,232,sheet,4096);
     if (std::wstring(sheet).find(L"Expression : 1800")==std::wstring::npos ||
         std::wstring(sheet).find(L"SCMixer")==std::wstring::npos) {std::fwprintf(stderr,L"Fiche: %ls\n",sheet);return 12;}
-    if (SendDlgItemMessageW(dlg,237,CB_GETCOUNT,0,0)!=2) return 15;
+    if (SendDlgItemMessageW(dlg,237,CB_GETCOUNT,0,0)!=3) return 15;
     SendDlgItemMessageW(dlg,240,BM_CLICK,0,0);
     GetDlgItemTextW(dlg,232,sheet,4096);
     if (!wcsstr(sheet,L"Cutoff frequency in Hertz.") || !wcsstr(sheet,L"Examples")) return 16;
