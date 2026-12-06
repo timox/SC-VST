@@ -10,7 +10,7 @@ struct DspArgument {
     std::vector<std::string> controls;
 };
 // Analyse the displayed source without evaluating it or contacting scsynth.
-inline std::string dspSheet(const std::string& code,std::array<std::string,4>* units=nullptr,std::vector<std::string>* helpClasses=nullptr,std::vector<DspArgument>* rows=nullptr) {
+inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,std::vector<std::string>* helpClasses=nullptr,std::vector<DspArgument>* rows=nullptr) {
     // Each entry follows the positional SC class method, up to its optional mul/add.
     // A leading ! marks a structural argument fixed when the graph is created.
     static const std::map<std::string,std::string> signatures={

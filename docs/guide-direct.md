@@ -43,7 +43,7 @@ Collez cette fonction dans **Fonction SuperCollider**. Appuyez sur **Entrée** p
 }
 ```
 
-- **`input`** reçoit les deux canaux de la piste. **`diviseur`** est le nom que vous avez donné au premier curseur. Avec `|input, frequence, gain|`, vous obtenez deux curseurs, **frequence** et **gain**. Direct affiche jusqu’à quatre arguments après l’entrée.
+- **`input`** reçoit les deux canaux de la piste. **`diviseur`** est le nom que vous avez donné au premier curseur. Avec `|input, frequence, gain|`, vous obtenez deux curseurs, **frequence** et **gain**. Direct accepte jusqu’à seize arguments après l’entrée. L’éditeur montre quatre curseurs à la fois : au-delà, les flèches ◀ ▶ sous les curseurs affichent les suivants. Un dix-septième argument est signalé comme une erreur.
 - **`var sortie`** est une variable locale. Déclarez les variables locales au début de la fonction. Terminez les instructions intermédiaires par un point-virgule. La dernière expression, ici `sortie`, fournit le signal de sortie.
 - Une ligne commençant par **`//`** permet d’annoter le code. Direct reconnaît spécialement **`// @range nom minimum maximum`** sur sa propre ligne. Utilisez exactement le nom de l’argument, deux nombres finis, un minimum strictement inférieur au maximum et un point pour les décimales. Sans déclaration de bornes, le curseur parcourt 0 à 1.
 
@@ -104,4 +104,4 @@ Pour conserver une variante, saisissez un nouveau nom dans **Preset**, écrivez 
 | La conversion de millisecondes en secondes | **Direct - Echo court** |
 | Un effet stéréo avec une variable locale par composante | **Direct - Largeur mid side** |
 
-Si les exemples manquent dans la liste après leur copie, fermez et rouvrez l’éditeur. Si vous voyez encore quatre curseurs intitulés « Macro » après avoir chargé et démarré **Division douce**, vérifiez que l’hôte a rechargé le VST3 de cette publication.
+Si les exemples manquent dans la liste après leur copie, fermez et rouvrez l’éditeur. Si vous voyez encore des curseurs intitulés « Macro » après avoir chargé et démarré **Division douce**, vérifiez que l’hôte a rechargé le VST3 de cette publication.

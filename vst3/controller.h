@@ -1,5 +1,8 @@
 #pragma once
 #include "../dsp/Preset.h"
+#ifdef SCFX_DIRECT
+#include "../direct/MacroRanges.h"
+#endif
 #include "public.sdk/source/vst/vsteditcontroller.h"
 #ifndef SCFX_DIRECT
 #include "pluginterfaces/vst/ivstchannelcontextinfo.h"
@@ -27,7 +30,7 @@ public:
     Preset preset;
     std::string status;
 #ifdef SCFX_DIRECT
-    std::array<std::string,4> macroNames{};
+    MacroNames macroNames{};
     void updateMacroNames();
     std::string macroTitle(unsigned i) const {
         return macroNames[i].empty()?"Macro "+std::to_string(i+1):macroNames[i];
