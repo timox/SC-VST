@@ -59,9 +59,9 @@ int main() {
     const std::vector<std::string> expected{
         "receive|Bitwig.exe slot2 - 1/2", "send|Bitwig.exe slot2 - 1/2",
         "receive|scsynth.exe slot9 - 1/2", "send|scsynth.exe slot9 - 1/2",
-        "receive|RME - 1/2 Mic", "send|RME - 1/2 Main",
-        "receive|Windows - Lecteur (PID 555)",
-        "receive|spotify - 1/2 L"};
+        "receive|RME - 1/2 Mic + Mic R", "send|RME - 1/2 Main + Main R",
+        "receive|Windows - Lecteur (PID 555) - 1/2",
+        "receive|spotify - 1/2 L + R"};
     CHECK(labels == expected);
     for (size_t i = 0; i < labels.size() && i < expected.size(); ++i)
         if (labels[i] != expected[i]) std::fprintf(stderr, "  port %zu: %s\n", i, labels[i].c_str());
@@ -70,6 +70,9 @@ int main() {
     const auto& app = ports[6];
     CHECK(decode64(app.key) == "process:555:777" && app.stable[0] == "wasapi:scfx_abc_555_777:input:1");
     CHECK(app.capture["kind"] == "processLoopback" && app.capture["processId"] == 555 && app.capture["processCreationTime"] == "777");
+    // Both channel names; the driver name repeated by some drivers is dropped.
+    CHECK(pairNames("SSL ASIO Driver 1 · Mon L", "SSL ASIO Driver 1 · Mon R", "SSL ASIO Driver 1") == "Mon L + Mon R");
+    CHECK(pairNames("Out", "", "X") == "Out" && pairNames("", "", "X").empty());
     CHECK(portList({ports[0]}) == "receive\t" + ports[0].key + "\tBitwig.exe slot2 - 1/2");
     // A process started by the instance (here pid 400, a scsynth child of the relay) is never offered.
     const auto own = routerPorts(s, std::set<std::uint32_t>{100, 200, 400}, apps, "abc");

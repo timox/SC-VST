@@ -1,5 +1,6 @@
 #include "processor.h"
 #include "state.h"
+#include "../session/Log.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include <algorithm>
 #include <cmath>
@@ -43,6 +44,7 @@ void Processor::restore() {
 tresult PLUGIN_API Processor::setActive(TBool value) {
     if (active!=bool(value)) {
         active=value;
+        logEvent("vst",{},std::string(active?"activation":"desactivation")+" par l'hote, "+std::to_string(static_cast<int>(processSetup.sampleRate))+" Hz");
         // SC keeps running while the host suspends the plug-in: a reactivation at the same rate finds
         // the effect in place instead of compiling it again for seconds.
         if (active) {
@@ -193,6 +195,8 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
         selection=std::move(value); bridge.selectRoutes(selection); return kResultOk;
     }
 #endif
+    if (action=="start" || action=="stop" || action=="test-on" || action=="test-off")
+        logEvent("vst",{},"commande "+std::string(action)+(active?"":" (plug-in inactif)"));
     if (action=="stop") {routing=false; requested=false; testing=false; runtime.stop(); return kResultOk;}
     // Test signal: a 440 Hz sine compiled by sclang and played by the embedded scsynth, in place of
     // the function. The preset is not modified; stopping the test compiles the function again.

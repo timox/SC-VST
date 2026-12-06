@@ -5,9 +5,11 @@
 #include "LatencyProbe.h"
 #include "EngineCheck.h"
 #include "VasioQuery.h"
+#include "Log.h"
 #include <winhttp.h>
 
 #include <algorithm>
+#include <cwctype>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -163,6 +165,13 @@ struct Bridge::Impl {
         std::lock_guard<std::mutex> lock(state);
         message=std::move(text);
     }
+    // Log id: the first 8 hex digits of the instance GUID, as the relay logs them.
+    std::string tag() const {
+        std::string out;
+        for (wchar_t c:instance) if (std::iswxdigit(c) && out.size()<8) out+=static_cast<char>(std::towlower(c));
+        return out;
+    }
+    void log(const std::string& text) const { logEvent("vst",tag(),text); }
     void stopLocked() {
         stopping.store(true);
         active.store(nullptr);
@@ -211,7 +220,9 @@ struct Bridge::Impl {
             const auto engine=queryEngine();
             if (engine.result==EngineCheck::Result::Unreachable || engine.result==EngineCheck::Result::TooOld)
                 throw std::runtime_error("Erreur : "+describe(engine));
+            log("API TimoxVasio : "+describe(engine));
             Supervisor supervisor(dir,instance,rate);
+            log("relais lance, pid "+std::to_string(supervisor.pid)+", "+std::to_string(rate)+" Hz"+(chain?", mode chaine":""));
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
             if (!map) throw std::runtime_error("Cannot create TimoxVasio client transport.");
@@ -229,6 +240,8 @@ struct Bridge::Impl {
             while (!stopping.load()) {
                 if (WaitForSingleObject(supervisor.process.value,0)!=WAIT_TIMEOUT) {
                     auto reason=readText(dir/L"done");
+                    DWORD code=0; GetExitCodeProcess(supervisor.process.value,&code);
+                    log("relais termine, code "+std::to_string(code)+" : "+(reason.empty()?"sans message":reason));
                     throw std::runtime_error(reason.empty() ? "TimoxVasio relay exited." : reason);
                 }
                 if (!channels && map->EngineAttached() && fs::exists(dir/L"claimed")) {
@@ -239,11 +252,13 @@ struct Bridge::Impl {
                     map->PublishClientRequestedFormat(rate,map->BlockFrames());
                     map->PublishClientState(Mapping::ClientState::BuffersReady);
                     channels=true;
+                    log("transport : canaux stereo alloues");
                 }
                 if (channels && !acknowledged && map->AudioGenerationAcknowledged()) {
                     map->PublishClientState(Mapping::ClientState::Running);
                     writeFile(dir/L"transport-ready",{});
                     acknowledged=true;
+                    log("transport : moteur pret");
                 }
                 {
                     std::lock_guard<std::mutex> lock(state);
@@ -255,6 +270,7 @@ struct Bridge::Impl {
                 }
                 if (step++%5==0) {
                     const auto status=readText(dir/L"status");
+                    if (!status.empty() && status!=graphStatus) log("etat du relais : "+status);
                     if (!status.empty()) graphStatus=status;
                     std::error_code ec;
                     const auto stamp=fs::last_write_time(dir/L"routing",ec);
@@ -273,12 +289,14 @@ struct Bridge::Impl {
                 }
                 const bool up=!stopping.load() && acknowledged && map->EngineAttached() &&
                     map->AudioGenerationAcknowledged() && map->SampleRate()==rate;
+                if (up!=connected.load()) log(up?"connecte":"deconnecte (IN et OUT reviennent a la piste)");
                 connected.store(up);
                 active.store(up && enabled ? map.get() : nullptr);
                 std::this_thread::sleep_for(std::chrono::milliseconds(40));
             }
         } catch (const std::exception& e) {
             connected.store(false);
+            log(std::string("session terminee : ")+e.what()+(stopping.load()?" (arret demande)":", nouvel essai dans 5 s"));
             if (!stopping.load()) report(std::string(e.what())+"\r\nNouvel essai dans 5 s.");
         }
         connected.store(false);
@@ -320,11 +338,13 @@ void Bridge::launch(double rate,bool chain) {
     impl_->missedReturn=0; impl_->missedSend=0; impl_->skippedInput=0;
     impl_->rate.store(static_cast<unsigned>(std::lround(rate)));
     impl_->stopping.store(false);
+    impl_->log(std::string("demarrage du client TimoxVasio")+(chain?" (mode chaine)":""));
     try { impl_->worker=std::thread(&Impl::run,impl_.get(),static_cast<unsigned>(std::lround(rate))); }
     catch (const std::exception& e) { impl_->report(e.what()); }
 }
 void Bridge::stop() {
     std::lock_guard<std::mutex> lock(impl_->lifecycle);
+    if (impl_->worker.joinable()) impl_->log("arret du client TimoxVasio (plug-in desactive ou detruit)");
     impl_->stopLocked();
     impl_->report("Stopped.");
 }
