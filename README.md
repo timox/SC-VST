@@ -85,6 +85,10 @@ L’éditeur est celui de Direct, avec un onglet **TimoxVasio** en plus. Les sé
 
 ![Cas 4 : IN = port d’Ableton, OUT = port de Reaper ; la piste Renoise est muette et ne sert qu’au routage.](docs/images/schema-cas-4-piste-de-routage.png)
 
+![Patchbay TimoxVasio, cas 4 : firefox.exe vers RELAI-IN, RELAI-OUT vers In 1/2 d'Ableton Live, dont les sorties vont à la carte SSL.](docs/images/capture-cas-4-firefox-vers-live.png)
+
+*Capture du cas 4 : IN = le son joué par Firefox, OUT = In 1/2 d'Ableton Live. Le son de Firefox passe par la fonction SuperCollider du plug-in, dans Renoise, puis entre dans Live, qui le sort sur la carte SSL. La piste Renoise est muette et ne sert qu'au routage. Cette fois, RELAI-IN et RELAI-OUT sont tous deux câblés.*
+
 Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent tous les ports connus de TimoxVasio.
 
 ![Patchbay TimoxVasio : Renoise avec le plug-in (IN = Firefox), et Ableton Live dont Out 1 à 4 sont câblés à la main vers Mon L/R et Line 3/4 de la carte SSL.](docs/images/capture-live-et-renoise.png)
