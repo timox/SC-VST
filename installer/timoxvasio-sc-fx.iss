@@ -65,7 +65,7 @@ const
   TvVersion = '1.3.3';
   TvInstaller = 'TimoxVasio-1.3.3-Setup.exe';
   TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.3/';
-  TvSHA256 = '21f18a69336350dca9ae1592fe09692de3d0210e196f1e2730d7240b4b3f6608';
+  TvSHA256 = 'd82e976376322f92b39f3c9e66d6c0217322a9f55de8720c1fcef09e8a7436bd';
   TvMinimum = '1.3.3';
   TvDriverKey = 'CLSID\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\InprocServer32';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
