@@ -87,6 +87,10 @@ L’éditeur est celui de Direct, avec un onglet **TimoxVasio** en plus. Les sé
 
 Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent tous les ports connus de TimoxVasio.
 
+![Patchbay TimoxVasio : Renoise avec le plug-in (IN = Firefox), et Ableton Live dont Out 1 à 4 sont câblés à la main vers Mon L/R et Line 3/4 de la carte SSL.](docs/images/capture-live-et-renoise.png)
+
+*Capture : le cas 2 précédent est toujours en place (Firefox vers RELAI-IN), et Ableton Live est ouvert en même temps. Les sorties de Live ont été câblées à la main dans le patchbay de TimoxVasio vers la même carte SSL. Les deux logiciels partagent la carte par TimoxVasio, et le plug-in n'intervient pas dans ces routes-là. Ses listes IN et OUT proposent désormais aussi les ports de Live.*
+
 ### Mise en œuvre
 
 Les listes IN et OUT n’affichent jamais l’hôte, le relais de l’instance ni les processus qu’il a lancés. Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
