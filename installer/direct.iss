@@ -1,6 +1,6 @@
 ; Build from the payload of the published Direct ZIP.
 #define Product "Timox SC FX Direct"
-#define Version "1.2.1"
+#define Version "1.2.2"
 #define Bundle Product + ".vst3"
 #ifndef Payload
   #error Pass /DPayload=<extracted Direct ZIP directory>
