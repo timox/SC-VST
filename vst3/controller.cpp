@@ -902,9 +902,10 @@ class Editor final : public CPluginView {
 #endif
             } else if (m==WM_TIMER) {
 #if SCFX_ROUTING
-                if (!SendDlgItemMessageW(hwnd,213,CB_GETDROPPEDSTATE,0,0) && !SendDlgItemMessageW(hwnd,214,CB_GETDROPPEDSTATE,0,0)) {
-                    self->ctl->sendMessageID("route-list"); self->refreshPorts();
-                }
+                // Also while a list is open: opening it asks the relay for a fresh list (route-refresh),
+                // whose answer replaces the open entries. refreshPorts() touches the lists only when the
+                // ports changed, so browsing is not disturbed otherwise.
+                self->ctl->sendMessageID("route-list"); self->refreshPorts();
 #endif
                 self->ctl->command("status");
 #if SCFX_EMBEDDED_SC
