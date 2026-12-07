@@ -10,6 +10,8 @@ Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction
 | Utiliser une piste Renoise comme piste de routage entre logiciels, avec traitement SuperCollider | **TimoxVasio SC FX** (IN et OUT = ports) |
 | Mesurer la latence d’un aller-retour par TimoxVasio | **TimoxVasio SC FX** |
 
+Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et envoyé dans Ableton Live) : [prise en main rapide](docs/quickstart.md).
+
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
 | **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.2/Timox-SC-FX-Direct-1.2.2-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
@@ -30,6 +32,10 @@ Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction
 ![Direct : la piste passe par une fonction SuperCollider calculée dans le plug-in, puis revient sur la piste.](docs/images/schema-usage-direct.png)
 
 L’éditeur fait compiler la fonction par `sclang` (SuperCollider installé), puis un serveur SuperCollider embarqué dans le plug-in traite le son de la piste. Direct n’utilise pas TimoxVasio.
+
+![Patchbay TimoxVasio avec Direct dans Renoise : seul le bloc Renoise.exe apparaît, Out 1/2 vers Mon L/R du pilote SSL.](docs/images/capture-direct-timoxvasio.png)
+
+*Capture : Direct inséré dans Renoise, qui utilise ici le pilote TimoxVasio pour sortir sur une carte SSL. Le patchbay ne montre que Renoise et la carte : aucun bloc pour le plug-in, puisque le traitement SuperCollider a lieu dans Renoise, sur la piste.*
 
 ### Premier essai
 
@@ -73,17 +79,33 @@ L’éditeur est celui de Direct, avec un onglet **TimoxVasio** en plus. Les sé
 
 ![Cas 2 : IN = port d’Ableton, OUT = Piste ; le son d’Ableton est traité et arrive sur la piste.](docs/images/schema-cas-2-traiter-un-autre-logiciel.png)
 
+![Patchbay TimoxVasio, cas 2 : la copie WASAPI de firefox.exe est câblée sur RELAI-IN du plug-in, rattaché à Renoise.exe ; RELAI-OUT est inutilisé.](docs/images/capture-cas-2-firefox-in.png)
+
+*Capture du cas 2 : IN = le son joué par Firefox, OUT = Piste. Dans le patchbay, le plug-in apparaît dans la zone de Renoise.exe, sous le nom de son processus (AudioPluginServer64.exe). La copie WASAPI de Firefox arrive sur RELAI-IN. RELAI-OUT reste en pointillés, car le résultat sort sur la piste, puis par Out 1/2 de Renoise vers la carte SSL.*
+
 ![Cas 3 : IN = Piste, OUT = port de Reaper ; la piste est traitée et envoyée à Reaper, elle devient muette.](docs/images/schema-cas-3-envoyer-vers-un-autre-logiciel.png)
 
 ![Cas 4 : IN = port d’Ableton, OUT = port de Reaper ; la piste Renoise est muette et ne sert qu’au routage.](docs/images/schema-cas-4-piste-de-routage.png)
 
+![Patchbay TimoxVasio, cas 4 : firefox.exe vers RELAI-IN, RELAI-OUT vers In 1/2 d'Ableton Live, dont les sorties vont à la carte SSL.](docs/images/capture-cas-4-firefox-vers-live.png)
+
+*Capture du cas 4 : IN = le son joué par Firefox, OUT = In 1/2 d'Ableton Live. Le son de Firefox passe par la fonction SuperCollider du plug-in, dans Renoise, puis entre dans Live, qui le sort sur la carte SSL. La piste Renoise est muette et ne sert qu'au routage. Cette fois, RELAI-IN et RELAI-OUT sont tous deux câblés. Le traitement s'entend dans Live, et Dry/Wet à 0 rend le son de Firefox non traité.*
+
 Ableton, Reaper et la carte son ne sont que des exemples : IN et OUT proposent tous les ports connus de TimoxVasio.
+
+![Patchbay TimoxVasio : Renoise avec le plug-in (IN = Firefox), et Ableton Live dont Out 1 à 4 sont câblés à la main vers Mon L/R et Line 3/4 de la carte SSL.](docs/images/capture-live-et-renoise.png)
+
+*Capture : le cas 2 précédent est toujours en place (Firefox vers RELAI-IN), et Ableton Live est ouvert en même temps. Les sorties de Live ont été câblées à la main dans le patchbay de TimoxVasio vers la même carte SSL. Les deux logiciels partagent la carte par TimoxVasio, et le plug-in n'intervient pas dans ces routes-là. Ses listes IN et OUT proposent désormais aussi les ports de Live.*
 
 ### Mise en œuvre
 
 Les listes IN et OUT n’affichent jamais l’hôte, le relais de l’instance ni les processus qu’il a lancés. Choisissez IN et OUT, puis **Appliquer IN/OUT** : le plug-in demande lui-même les routes au moteur TimoxVasio et les repose après une reconnexion. Le patchbay de TimoxVasio n’est pas nécessaire ; un câble qu’on y trace vers les ports de la piste est toutefois pris en compte. Remettre IN et OUT sur **Piste** retire les routes de l’instance.
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne sous les sélecteurs, et l’onglet **TimoxVasio**, indiquent l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Le plug-in ne surveille rien en continu : il agit quand l’utilisateur agit. Si TimoxVasio n’est pas lancé ou redémarre, l’état l’indique ; **Appliquer IN/OUT**, l’ouverture d’une liste IN ou OUT, ou **Actualiser** (onglet TimoxVasio) relancent la connexion et reposent les routes.
+
+![Onglet TimoxVasio du plug-in : moteur 1.3.3 détecté, API 1.1, 48000 Hz, 512 échantillons ; 10 routes dont 4 demandées par SC FX ; client de la piste IN on, OUT on.](docs/images/capture-onglet-timoxvasio.png)
+
+*Capture de l'onglet TimoxVasio dans la situation du cas 4. En haut, le moteur détecté et son format. Au milieu, les routes déployées dans TimoxVasio : les 4 marquées [SC FX] sont celles du plug-in (copie WASAPI de Firefox vers son entrée, sa sortie vers Live) ; les autres ont été posées à la main. En bas, l'état du client de cette piste.*
 
 Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.3, l’état affiche une erreur ; la connexion est retentée à la prochaine action (Appliquer IN/OUT, ouverture d’une liste, Actualiser) ou à la réactivation du plug-in. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
