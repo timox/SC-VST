@@ -244,6 +244,8 @@ struct Bridge::Impl {
             // Only our dedicated, job-owned process represents this instance in TimoxVasio.
             auto map=Mapping::CreateClient(1,supervisor.pid,rate,512);
             if (!map) throw std::runtime_error("Cannot create TimoxVasio client transport.");
+            // As the driver's init(): announce the client, which signals the engine (it no longer scans).
+            map->PublishClientState(Mapping::ClientState::Initialized);
             struct ReleaseMapping {
                 Impl& owner;
                 Mapping& map;
