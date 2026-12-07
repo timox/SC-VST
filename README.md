@@ -31,6 +31,10 @@ Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction
 
 L’éditeur fait compiler la fonction par `sclang` (SuperCollider installé), puis un serveur SuperCollider embarqué dans le plug-in traite le son de la piste. Direct n’utilise pas TimoxVasio.
 
+![Patchbay TimoxVasio avec Direct dans Renoise : seul le bloc Renoise.exe apparaît, Out 1/2 vers Mon L/R du pilote SSL.](docs/images/capture-direct-timoxvasio.png)
+
+*Capture : Direct inséré dans Renoise, qui utilise ici le pilote TimoxVasio pour sortir sur une carte SSL. Le patchbay ne montre que Renoise et la carte : aucun bloc pour le plug-in, puisque le traitement SuperCollider a lieu dans Renoise, sur la piste.*
+
 ### Premier essai
 
 1. Si vous avez utilisé le ZIP manuel, copiez les fichiers `fx-*.scfx` du dossier **Presets** dans `%LOCALAPPDATA%\TimoxVasio\SC FX\Presets`. Créez le dossier si nécessaire. Pour conserver vos modifications, gardez les fichiers déjà présents.
