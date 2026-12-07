@@ -53,12 +53,13 @@ public:
         if (res->status < 200 || res->status >= 300)
             throw HttpStatus(res->status, "TimoxVasio instance claim: HTTP " + std::to_string(res->status) + " " + res->body);
     }
-    // One command on a short-lived connection; events sent before the reply are skipped.
+    // One command on a short-lived connection subscribed to no event: the engine sends only the reply.
+    // The read timeout is the call's own limit.
     void apply(const json& payload) const { command("configuration.apply", payload); }
     json command(const std::string& name, const json& payload) const {
-        httplib::ws::WebSocketClient ws(websocketUrl(), {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
+        httplib::ws::WebSocketClient ws(websocketUrl() + "?events=", {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
         ws.set_connection_timeout(8);
-        ws.set_read_timeout(1);
+        ws.set_read_timeout(8, 0);
         ws.set_write_timeout(8);
         if (!ws.connect()) throw std::runtime_error("TimoxVasio WebSocket unavailable.");
         const auto id = requestId();
@@ -103,9 +104,10 @@ private:
 // Publication of a client's ports, keyed by clientId. A report is sent when it changes, without
 // waiting for an acknowledgement: whoever wants to know what the engine holds reads its state. The
 // engine drops a client's names when the connection that published them closes, so the connection
-// stays open while there is something published; incoming messages are only drained so the engine
-// never blocks on a full socket. If the connection drops, nothing is retried on a timer: the next
-// change reconnects and republishes everything.
+// stays open while there is something published. It subscribes to no event (?events=): the engine
+// sends only command replies, read by a thread that blocks until a message or the end of the link.
+// The publishing thread wakes only on a change, a stop or that end. If the connection drops,
+// nothing is retried on a timer: the next change reconnects and republishes everything.
 class Publisher {
 public:
     explicit Publisher(const Api& api) : api_(api), worker_([this] { run(); }) {}
@@ -144,7 +146,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable changed_, published_;
     std::map<std::string, json> desired_;
-    bool dirty_ = false, synced_ = false, reconnect_ = false, stopping_ = false, connected_ = false;
+    bool dirty_ = false, synced_ = false, reconnect_ = false, stopping_ = false, connected_ = false, linkEnded_ = false;
     std::string error_;
     std::uint64_t revision_ = 0;
     std::atomic<unsigned long long> accepted_{0};
@@ -156,18 +158,20 @@ private:
                 std::unique_lock<std::mutex> lock(mutex_);
                 changed_.wait(lock, [this] { return stopping_ || !desired_.empty(); });
                 if (stopping_) return;
-                reconnect_ = false;
+                reconnect_ = false; linkEnded_ = false;
                 dirty_ = true; synced_ = false;     // a new connection starts with nothing published
             }
             try {
-                httplib::ws::WebSocketClient ws(api_.websocketUrl(), {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
+                httplib::ws::WebSocketClient ws(api_.websocketUrl() + "?events=", {{"Sec-WebSocket-Protocol", "vasio.api.v1"}});
                 ws.set_connection_timeout(3);
-                ws.set_read_timeout(1, 0);    // wakes to send a change or to stop; no traffic of its own
-                ws.set_write_timeout(3);
+                ws.set_write_timeout(3);            // no read timeout: the reader waits
                 if (!ws.connect()) throw std::runtime_error("TimoxVasio WebSocket unavailable.");
                 { std::lock_guard<std::mutex> lock(mutex_); connected_ = true; }
-                serve(ws);
+                std::thread reader([this, &ws] { drain(ws); });
+                // Closing sends the close frame; the reader sees the engine's reply and returns.
+                try { serve(ws); } catch (...) { ws.close(); reader.join(); throw; }
                 ws.close();
+                reader.join();
             } catch (const std::exception& e) {
                 std::lock_guard<std::mutex> lock(mutex_);
                 error_ = e.what();
@@ -179,18 +183,32 @@ private:
             if (!reconnect_) { dirty_ = false; changed_.wait(lock, [this] { return stopping_ || dirty_ || reconnect_; }); }
         }
     }
-    // Publish pending reports, then drain events until something changes or the link fails.
+    // Command replies: a refused publication is kept for the log and the status.
+    void drain(httplib::ws::WebSocketClient& ws) {
+        std::string message;
+        while (ws.read(message) != httplib::ws::Fail) {
+            const auto reply = json::parse(message, nullptr, false);
+            if (reply.is_object() && reply.contains("success") && reply["success"] == false && reply.contains("error")) {
+                std::lock_guard<std::mutex> lock(mutex_);
+                error_ = field(reply["error"], "code") + ": " + field(reply["error"], "message");
+            }
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        linkEnded_ = true;
+        changed_.notify_all();
+    }
+    // Publish pending reports, then wait for a change, a stop or the end of the link.
     void serve(httplib::ws::WebSocketClient& ws) {
         std::map<std::string, json> sent;
         while (true) {
             std::map<std::string, json> pending;
             {
-                std::lock_guard<std::mutex> lock(mutex_);
+                std::unique_lock<std::mutex> lock(mutex_);
+                changed_.wait(lock, [this] { return stopping_ || reconnect_ || dirty_ || linkEnded_; });
                 if (stopping_ || reconnect_) return;
-                if (dirty_) {
-                    for (const auto& [id, report] : desired_) if (sent[id] != report) pending[id] = report;
-                    dirty_ = false;
-                }
+                if (linkEnded_) throw std::runtime_error("TimoxVasio connection closed.");
+                for (const auto& [id, report] : desired_) if (sent[id] != report) pending[id] = report;
+                dirty_ = false;
             }
             for (const auto& [id, report] : pending) {
                 json payload = report;
@@ -204,17 +222,6 @@ private:
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 if (!dirty_ && !synced_) { synced_ = true; error_.clear(); published_.notify_all(); }
-            }
-            // Drain: events are ignored; a refused publication is kept for the log and the status.
-            std::string message;
-            const auto r = ws.read(message);
-            if (r == httplib::ws::Fail) throw std::runtime_error("TimoxVasio connection closed.");
-            if (r == httplib::ws::Text) {
-                const auto reply = json::parse(message, nullptr, false);
-                if (reply.is_object() && reply.contains("success") && reply["success"] == false && reply.contains("error")) {
-                    std::lock_guard<std::mutex> lock(mutex_);
-                    error_ = field(reply["error"], "code") + ": " + field(reply["error"], "message");
-                }
             }
         }
     }

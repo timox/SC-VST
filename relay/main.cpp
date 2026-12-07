@@ -141,7 +141,6 @@ private:
     std::string bridgeBirth_;
     std::vector<relay::Cable> cables_;
     std::array<std::string, 2> selection_{"-", "-"};   // IN and OUT keys last applied, "-" = the track
-    std::string ownerStart_;                            // creation time of the host process (ownerPid)
     HANDLE requestEvent_ = nullptr, responseEvent_ = nullptr;   // created by the plug-in, see Supervisor
     IClassFactory* factory_ = nullptr;
     std::vector<relay::AudioApp> apps_;
@@ -202,9 +201,9 @@ void Relay::publishNames(const json& state) {
             {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1},
                 {"hostSide", "replacesTrackOutput"}, {"active", selection_[1] != "-"}}})},
             {"routes", json::array()}};
-        if (!ownerStart_.empty())
-            r["attachment"] = {{"kind", "pluginInsert"}, {"transport", "sharedMemory"}, {"label", fit(name)}, {"pluginFormat", "vst3"},
-                {"pluginProcess", {{"processId", opt_.ownerPid}, {"processStart", ownerStart_}}}};
+        // Minimal attachment: the plug-in process starts this relay directly, so TimoxVasio finds it
+        // (our parent) and the host (its parent) itself.
+        r["attachment"] = {{"kind", "pluginInsert"}, {"transport", "sharedMemory"}, {"label", fit(name)}, {"pluginFormat", "vst3"}};
         return r;
     };
     const auto self = bridge(state);
@@ -396,10 +395,6 @@ int Relay::run() {
     try {
         session_.owner = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, opt_.ownerPid);
         if (!session_.owner) throw std::runtime_error("Host process unavailable.");
-        // The plug-in process's creation time identifies it to TimoxVasio (attachment.pluginProcess).
-        FILETIME created{}, exited{}, kernel{}, user{};
-        if (GetProcessTimes(session_.owner, &created, &exited, &kernel, &user))
-            ownerStart_ = std::to_string((static_cast<unsigned long long>(created.dwHighDateTime) << 32) | created.dwLowDateTime);
         // Requests from the plug-in and answers to it: two events named after this process, created by
         // the plug-in before it resumed us.
         const auto events = L"Local\\scfx-relay-" + std::to_wstring(GetCurrentProcessId());

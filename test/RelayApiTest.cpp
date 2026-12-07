@@ -15,6 +15,7 @@ struct FakeEngine {
     json state = {{"configurationRevision", 1}, {"engine", {{"sampleRate", 48000}}}};
     std::map<std::string, std::pair<int, json>> published;   // clientId -> (connection, payload)
     std::set<std::string> protocols;
+    std::set<std::string> eventQueries;   // ?events= value of each WebSocket connection, "<absent>" without it
     std::atomic<int> nextConnection{1}, kick{0};
     std::thread thread;
     int port = 0;
@@ -34,6 +35,7 @@ struct FakeEngine {
             if (req.matched_route == "/api/v1/ws") {
                 std::lock_guard<std::mutex> g(lock);
                 protocols.insert(req.get_header_value("Sec-WebSocket-Protocol"));
+                eventQueries.insert(req.has_param("events") ? req.get_param_value("events") : "<absent>");
                 if (req.get_header_value("Sec-WebSocket-Protocol") != "vasio.api.v1") { res.status = 400; return httplib::Server::HandlerResponse::Handled; }
             }
             return httplib::Server::HandlerResponse::Unhandled;
@@ -156,6 +158,8 @@ int main() {
     }
     // Relay exit closes the connection: every name disappears.
     CHECK(engine.eventually([&] { return engine.names("scfx.a").is_null(); }));
+    // Commands and publications subscribe to no event.
+    CHECK(engine.eventQueries == std::set<std::string>{""});
 
     if (!failures) std::puts("relay api: all checks passed");
     return failures ? 1 : 0;
