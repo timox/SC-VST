@@ -101,6 +101,10 @@ Les listes IN et OUT n’affichent jamais l’hôte, le relais de l’instance n
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne sous les sélecteurs, et l’onglet **TimoxVasio**, indiquent l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Le plug-in ne surveille rien en continu : il agit quand l’utilisateur agit. Si TimoxVasio n’est pas lancé ou redémarre, l’état l’indique ; **Appliquer IN/OUT**, l’ouverture d’une liste IN ou OUT, ou **Actualiser** (onglet TimoxVasio) relancent la connexion et reposent les routes.
 
+![Onglet TimoxVasio du plug-in : moteur 1.3.3 détecté, API 1.1, 48000 Hz, 512 échantillons ; 10 routes dont 4 demandées par SC FX ; client de la piste IN on, OUT on.](docs/images/capture-onglet-timoxvasio.png)
+
+*Capture de l'onglet TimoxVasio dans la situation du cas 4. En haut, le moteur détecté et son format. Au milieu, les routes déployées dans TimoxVasio : les 4 marquées [SC FX] sont celles du plug-in (copie WASAPI de Firefox vers son entrée, sa sortie vers Live) ; les autres ont été posées à la main. En bas, l'état du client de cette piste.*
+
 Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.3, l’état affiche une erreur ; la connexion est retentée à la prochaine action (Appliquer IN/OUT, ouverture d’une liste, Actualiser) ou à la réactivation du plug-in. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
