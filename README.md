@@ -77,6 +77,10 @@ L’éditeur est celui de Direct, avec un onglet **TimoxVasio** en plus. Les sé
 
 ![Cas 2 : IN = port d’Ableton, OUT = Piste ; le son d’Ableton est traité et arrive sur la piste.](docs/images/schema-cas-2-traiter-un-autre-logiciel.png)
 
+![Patchbay TimoxVasio, cas 2 : la copie WASAPI de firefox.exe est câblée sur RELAI-IN du plug-in, rattaché à Renoise.exe ; RELAI-OUT est inutilisé.](docs/images/capture-cas-2-firefox-in.png)
+
+*Capture du cas 2 : IN = le son joué par Firefox, OUT = Piste. Dans le patchbay, le plug-in apparaît dans la zone de Renoise.exe, sous le nom de son processus (AudioPluginServer64.exe). La copie WASAPI de Firefox arrive sur RELAI-IN. RELAI-OUT reste en pointillés, car le résultat sort sur la piste, puis par Out 1/2 de Renoise vers la carte SSL.*
+
 ![Cas 3 : IN = Piste, OUT = port de Reaper ; la piste est traitée et envoyée à Reaper, elle devient muette.](docs/images/schema-cas-3-envoyer-vers-un-autre-logiciel.png)
 
 ![Cas 4 : IN = port d’Ableton, OUT = port de Reaper ; la piste Renoise est muette et ne sert qu’au routage.](docs/images/schema-cas-4-piste-de-routage.png)
