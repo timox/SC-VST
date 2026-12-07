@@ -10,6 +10,8 @@ Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction
 | Utiliser une piste Renoise comme piste de routage entre logiciels, avec traitement SuperCollider | **TimoxVasio SC FX** (IN et OUT = ports) |
 | Mesurer la latence d’un aller-retour par TimoxVasio | **TimoxVasio SC FX** |
 
+Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et envoyé dans Ableton Live) : [prise en main rapide](docs/quickstart.md).
+
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
 | **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/direct-v1.1.4/Timox-SC-FX-Direct-1.1.4-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
