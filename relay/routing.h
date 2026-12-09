@@ -329,7 +329,9 @@ inline std::optional<json> change(const json& state, const std::vector<Cable>& c
                         if (!owns(r, c)) throw std::runtime_error("Route ID already used: " + id);
                     } else {
                         const auto dst = field(r, "destinationEndpointId");
-                        if (dst == c.destination || dst == field(c.stable, "destinationEndpointId"))
+                        // Saved routes from closed applications do not occupy a live input.
+                        if (std::string(key) == "routes" &&
+                            (dst == c.destination || dst == field(c.stable, "destinationEndpointId")))
                             throw std::runtime_error("Input already routed by " + field(r, "id"));
                     }
                 }

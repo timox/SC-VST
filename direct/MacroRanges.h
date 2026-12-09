@@ -1,4 +1,5 @@
 #pragma once
+#include "../vst3/Language.h"
 #include "../dsp/Macros.h"
 #include <algorithm>
 #include <array>
@@ -68,7 +69,8 @@ inline MacroNames argumentLabels(std::string_view code,bool* overflow=nullptr) {
 }
 
 using MacroRanges=std::array<std::array<float,2>,kMacroCount>;
-inline MacroRanges macroRanges(const std::string& code,const MacroNames& names) {
+inline MacroRanges macroRanges(const std::string& code,const MacroNames& names,bool french=true) {
+    auto tr=[&](std::string_view value){return uiText(value,french);};
     bool overflow=false;
     argumentLabels(code,&overflow);
     if (overflow)
@@ -83,7 +85,7 @@ inline MacroRanges macroRanges(const std::string& code,const MacroNames& names) 
         ++lineNumber;
         const auto start=line.find_first_not_of(" \t\r");
         if (start!=line.npos && line.compare(start,6,"@range")==0)
-            throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : écrivez // @range au début de la ligne.");
+            throw std::invalid_argument(tr("Ligne ")+std::to_string(lineNumber)+tr(" : écrivez // @range au début de la ligne."));
         if (start==line.npos || line.compare(start,2,"//")) continue;
         std::istringstream fields(line.substr(start+2));
         fields.imbue(std::locale::classic());
@@ -93,11 +95,11 @@ inline MacroRanges macroRanges(const std::string& code,const MacroNames& names) 
         float low=0,high=0;
         if (!(fields>>name>>low>>high) || fields>>extra || !std::isfinite(low) ||
             !std::isfinite(high) || low>=high)
-            throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Bornes invalides. Exemple : // @range diviseur 1 4");
+            throw std::invalid_argument(tr("Ligne ")+std::to_string(lineNumber)+tr(" : Bornes invalides. Exemple : // @range diviseur 1 4"));
         const auto found=std::find(names.begin(),names.end(),name);
-        if (found==names.end()) throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Variable non declaree : "+name);
+        if (found==names.end()) throw std::invalid_argument(tr("Ligne ")+std::to_string(lineNumber)+tr(" : Variable non declaree : ")+name);
         const auto i=found-names.begin();
-        if (specified[i]) throw std::invalid_argument("Ligne "+std::to_string(lineNumber)+" : Bornes en double : "+name);
+        if (specified[i]) throw std::invalid_argument(tr("Ligne ")+std::to_string(lineNumber)+tr(" : Bornes en double : ")+name);
         specified[i]=true;
         ranges[i]={low,high};
     }

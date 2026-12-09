@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.3
+
+- Inactive saved routes from closed applications no longer prevent a VST output from connecting. Active destination conflicts are still rejected and saved routes are preserved.
+
+- English is now the default interface language in both VST editions.
+- The English / Français menu switches the interface immediately and remembers the choice per Windows user.
+- Translated controls, built-in help, DSP analysis, validation and status messages. Preset names, code, notes and external compiler diagnostics are preserved.
+- Bilingual UI regression tests cover the default language, switching, persistence and preservation of editable text.
+- Windows x64 installers include both updated VST editions and their 92 presets. The installation wizard remains in French.
+
 ## 1.2.2
 
 - En phase avec TimoxVasio 1.3.3 (pilote ASIO 1.2.8) : l'installeur propose TimoxVasio 1.3.3 et vérifie la somme SHA-256 de son Setup.

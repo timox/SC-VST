@@ -5,7 +5,7 @@
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
-  #define Version "1.2.2"
+  #define Version "1.2.3"
 #endif
 #define Bundle Product + ".vst3"
 #ifndef Payload

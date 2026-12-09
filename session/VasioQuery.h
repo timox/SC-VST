@@ -85,10 +85,11 @@ inline std::filesystem::path vasioApplication() {
 }
 
 // Opens the TimoxVasio window; an already running instance is expected to come to the front.
-inline std::string openVasioApplication() {
+inline std::string openVasioApplication(bool french=true) {
+    auto tr=[&](std::string_view value){return uiText(value,french);};
     const auto exe = vasioApplication();
-    if (exe.empty()) return "TimoxVasio.exe introuvable : application non installée ou installée ailleurs.";
+    if (exe.empty()) return tr("TimoxVasio.exe introuvable : application non installée ou installée ailleurs.");
     const auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, exe.parent_path().c_str(), SW_SHOWNORMAL));
-    return result > 32 ? "Ouverture de " + exe.filename().string() + " demandée." : "TimoxVasio n'a pas pu être lancé (" + std::to_string(result) + ").";
+    return result > 32 ? tr("Ouverture de ") + exe.filename().string() + tr(" demandée.") : tr("TimoxVasio n'a pas pu être lancé (") + std::to_string(result) + ").";
 }
 }

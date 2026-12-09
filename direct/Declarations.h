@@ -1,5 +1,5 @@
 #pragma once
-// Arguments of the SC function as declared in the DSP sheet: name and range. "Régénérer les variables"
+// Arguments of the SC function as declared in the DSP sheet: name and range. tr("Régénérer les variables")
 // rewrites the function's signature (|input, a, b|) and its "// @range" lines from this list; the body
 // of the function is left untouched. Portable and unit-tested; reading a preset never runs SC code.
 #include "MacroRanges.h"
@@ -89,18 +89,19 @@ inline std::vector<Declaration> declarations(const std::string& code) {
 }
 
 // Empty when the list can be written into the code; otherwise the reason, in French for the editor.
-inline std::string validate(const std::vector<Declaration>& list) {
-    if (list.size() > kMacroCount) return "Trop d'arguments : " + std::to_string(kMacroCount) + " au maximum.";
+inline std::string validate(const std::vector<Declaration>& list,bool french=true) {
+    auto tr=[&](std::string_view value){return uiText(value,french);};
+    if (list.size() > kMacroCount) return tr("Trop d'arguments : ") + std::to_string(kMacroCount) + tr(" au maximum.");
     std::set<std::string> seen;
     for (const auto& d : list) {
         if (d.name.empty() || !std::isalpha(static_cast<unsigned char>(d.name[0])) || !std::islower(static_cast<unsigned char>(d.name[0])))
-            return "Nom invalide : « " + d.name + " ». Un argument SC commence par une minuscule.";
+            return tr("Nom invalide : « ") + d.name + tr(" ». Un argument SC commence par une minuscule.");
         for (char c : d.name)
-            if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return "Nom invalide : « " + d.name + " ».";
-        if (d.name == "input") return "« input » est réservé au signal d'entrée.";
-        if (!seen.insert(d.name).second) return "Nom en double : « " + d.name + " ».";
+            if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') return tr("Nom invalide : « ") + d.name + " ».";
+        if (d.name == "input") return tr("« input » est réservé au signal d'entrée.");
+        if (!seen.insert(d.name).second) return tr("Nom en double : « ") + d.name + " ».";
         if (!std::isfinite(d.min) || !std::isfinite(d.max) || !(d.min < d.max))
-            return "Bornes invalides pour « " + d.name + " » : le minimum doit être inférieur au maximum.";
+            return tr("Bornes invalides pour « ") + d.name + tr(" » : le minimum doit être inférieur au maximum.");
     }
     return {};
 }
