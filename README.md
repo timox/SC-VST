@@ -14,8 +14,8 @@ Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et env
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.3/Timox-SC-FX-Direct-1.2.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
-| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.3 actif à la fréquence du projet. | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.3/TimoxVasio-SC-FX-1.2.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `Timox-SC-FX-Direct-<version>-Setup-x64.exe` ou ZIP manuel `Timox-SC-FX-Direct-<version>.zip` |
+| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.3 actif à la fréquence du projet. | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `TimoxVasio-SC-FX-<version>-Setup-x64.exe` ou ZIP manuel `TimoxVasio-SC-FX-<version>.zip` |
 
 ## Installation dans Renoise
 
@@ -115,7 +115,7 @@ Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.
 
 ### Installation de TimoxVasio SC FX
 
-L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCollider 3.14.1 x64 et TimoxVasio 1.3.3 ou plus récent. Pour chaque composant absent ou trop ancien, il propose de télécharger l’installeur officiel, en vérifie la somme SHA-256, puis le lance. On peut décocher un composant pour l’installer plus tard. Construction : `ISCC /DPayload=<dossier du ZIP TimoxVasio SC FX extrait> installer\timoxvasio-sc-fx.iss`.
+L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCollider 3.14.1 x64 et TimoxVasio 1.3.3 ou plus récent. Pour chaque composant absent ou trop ancien, il propose de télécharger l’installeur officiel (pour TimoxVasio, la release fixée par `TvVersion`), en vérifie la somme SHA-256, puis le lance. On peut décocher un composant pour l’installer plus tard. Construction : `ISCC /DPayload=<dossier du ZIP TimoxVasio SC FX extrait> installer\timoxvasio-sc-fx.iss`.
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 
@@ -145,6 +145,16 @@ ctest --test-dir build/plugins -C Release -R '^scfx_' --output-on-failure
 ```
 
 Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Program Files\Common Files\VST3`. Les scripts sous `Contents/Resources` font partie de chaque bundle.
+
+### Construire une release avec GitHub Actions
+
+Le workflow manuel **Installeurs Windows (manuel)** (`.github/workflows/release.yml`) refait ces étapes sur un runner Windows, puis produit les deux ZIP, les deux installeurs et `SHA256SUMS.txt`. Lancez-le depuis l’onglet **Actions** avec **Run workflow** :
+
+- `version` : nouvelle version de SC-VST (`X.Y.Z`), écrite dans `CMakeLists.txt` et les deux `.iss`. Vide : version actuelle. Refusé si le tag existe déjà.
+- `timoxvasio_version` : release de TimoxVasio que l’installeur de TimoxVasio SC FX propose. Vide : dernière release publiée. Le workflow lit le SHA-256 du Setup dans le `SHA256SUMS.txt` de cette release et met à jour `TvVersion`, `TvInstaller`, `TvURL` et `TvSHA256`.
+- `draft_release` : crée aussi une release brouillon `v<version>` avec ces fichiers.
+
+Les changements de version sont enregistrés par un commit sur la branche choisie avant la compilation. La même mise à jour se fait en local avec `python scripts/set-versions.py --version 1.2.4 --timoxvasio 1.3.4 --timoxvasio-sha256 <empreinte>`. La version minimale acceptée (`TvMinimum` et `kMinimumEngine` dans `session/EngineCheck.h`) reste un choix de compatibilité, à modifier à la main.
 
 ### Client TimoxVasio de chaque instance
 

@@ -1,0 +1,182 @@
+name: Installeurs Windows (manuel)
+
+# Lancement manuel : onglet Actions > « Installeurs Windows (manuel) » > Run workflow.
+# Fixe la version de SC-VST et la release TimoxVasio proposée par l'installeur de TimoxVasio SC FX,
+# compile SuperCollider 3.14.1, le SDK VST3 et les deux plug-ins, puis produit les ZIP et les Setup.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Nouvelle version de SC-VST (X.Y.Z). Vide = garder celle de CMakeLists.txt"
+        type: string
+        default: ""
+      timoxvasio_version:
+        description: "Version de TimoxVasio proposée par l'installeur (X.Y.Z ou X.Y.Z-alpha.N). Vide = dernière release TimoxVasio"
+        type: string
+        default: ""
+      draft_release:
+        description: "Créer une release GitHub en brouillon (tag v<version>)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SC_TAG: Version-3.14.1
+  VST3_TAG: v3.8.0_build_66
+
+jobs:
+  installers:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fixer les versions
+        id: versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          TV_VERSION: ${{ inputs.timoxvasio_version }}
+        run: |
+          $tv = $env:TV_VERSION
+          if (-not $tv) {
+            $tv = (gh release view -R timox/TimoxVasio --json tagName -q .tagName) -replace '^v', ''
+            if ($LASTEXITCODE -ne 0 -or -not $tv) { throw 'Impossible de lire la dernière release TimoxVasio.' }
+          }
+          $sums = Join-Path $env:RUNNER_TEMP 'timoxvasio'
+          gh release download "v$tv" -R timox/TimoxVasio -p SHA256SUMS.txt -D $sums --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Release TimoxVasio v$tv ou son SHA256SUMS.txt introuvable." }
+          $line = Get-Content (Join-Path $sums 'SHA256SUMS.txt') | Where-Object { $_ -match "^([0-9a-fA-F]{64})\s+\*?TimoxVasio-$([regex]::Escape($tv))-Setup\.exe$" }
+          if (-not $line) { throw "TimoxVasio-$tv-Setup.exe absent de SHA256SUMS.txt." }
+          $sha = [regex]::Match(@($line)[0], '^[0-9a-fA-F]{64}').Value
+
+          $scriptArgs = @('scripts/set-versions.py', '--timoxvasio', $tv, '--timoxvasio-sha256', $sha)
+          if ($env:VERSION) {
+            if (git ls-remote --tags origin "refs/tags/v$env:VERSION") { throw "Le tag v$env:VERSION existe déjà : choisis une version plus récente." }
+            $scriptArgs += @('--version', $env:VERSION)
+          }
+          python @scriptArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          git diff --quiet
+          if ($LASTEXITCODE -ne 0) {
+            if ('${{ github.ref_type }}' -ne 'branch') { throw 'Choisir une branche pour enregistrer les versions.' }
+            $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(TimoxScFx VERSION ([\d.]+)').Groups[1].Value
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -am "Version $version (TimoxVasio $tv)"
+            git push origin "HEAD:${{ github.ref_name }}"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(TimoxScFx VERSION ([\d.]+)').Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "timoxvasio=$tv" >> $env:GITHUB_OUTPUT
+          "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
+          $global:LASTEXITCODE = 0
+
+      - name: Cache SuperCollider
+        id: sc-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/supercollider
+            build/sc
+          key: sc-${{ env.SC_TAG }}-vs2022-static-v1
+
+      - name: Compiler libscsynth
+        if: steps.sc-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch $env:SC_TAG --recursive --shallow-submodules https://github.com/supercollider/supercollider.git build/supercollider
+          cmake -S build/supercollider -B build/sc -G 'Visual Studio 17 2022' -A x64 -DSYSTEM_PORTAUDIO=OFF -DNO_LIBSNDFILE=ON -DSC_ABLETON_LINK=OFF -DSC_QT=OFF -DSC_IDE=OFF -DSC_HIDAPI=OFF -DENABLE_TESTSUITE=OFF -DFFT_GREEN=ON -DNOVA_SIMD=OFF -DSUPERNOVA=OFF '-DCMAKE_POLICY_VERSION_MINIMUM=3.10'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/sc --config Release --target libscsynth
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compiler et tester les plug-ins
+        run: |
+          git clone --depth 1 --branch $env:VST3_TAG --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git build/vst3sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sc = (Resolve-Path build/supercollider).Path
+          $sdk = (Resolve-Path build/vst3sdk).Path
+          $scBuild = (Resolve-Path build/sc).Path
+          cmake -S . -B build/plugins -G 'Visual Studio 17 2022' -A x64 "-DVST3_SDK_ROOT=$sdk" "-DSC_SOURCE_ROOT=$sc" "-DSC_BUILD_ROOT=$scBuild" -DSCFX_BUILD_DIRECT=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/plugins --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build/plugins -C Release -R '^scfx_' --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Construire les ZIP et les installeurs
+        run: |
+          $v = '${{ steps.versions.outputs.version }}'
+          $out = New-Item -ItemType Directory -Force -Path release-assets
+          $language = @"
+          Timox SC FX $v
+
+          English is the default UI language. Choose English / Français at the top right of the VST.
+          The preference is saved per Windows user for both editions.
+          Close your audio host before replacing the entire matching .vst3 bundle in C:\Program Files\Common Files\VST3.
+          Preset names, code, notes, bundled guides and the installation wizard keep their original language.
+          "@
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+
+          foreach ($edition in @(
+              @{ Bundle = 'TimoxVasio SC FX'; Zip = "TimoxVasio-SC-FX-$v.zip"; Iss = 'installer/timoxvasio-sc-fx.iss'; Docs = $false },
+              @{ Bundle = 'Timox SC FX Direct'; Zip = "Timox-SC-FX-Direct-$v.zip"; Iss = 'installer/direct.iss'; Docs = $true })) {
+            $payload = Join-Path $env:RUNNER_TEMP "payload/$($edition.Bundle)"
+            New-Item -ItemType Directory -Force -Path $payload | Out-Null
+            Copy-Item -Recurse "build/plugins/VST3/Release/$($edition.Bundle).vst3" $payload
+            python install-examples.py (Join-Path $payload 'Presets')
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($edition.Docs) {
+              New-Item -ItemType Directory -Force -Path "$payload/docs/images" | Out-Null
+              Copy-Item docs/guide-direct.md "$payload/docs/"
+              foreach ($image in 'direct-renoise-detune.png', 'direct.png', 'dsp-sheet.png', 'external.png') { Copy-Item "docs/images/$image" "$payload/docs/images/" }
+            }
+            [IO.File]::WriteAllText((Join-Path $payload 'LANGUAGE.txt'), $language.Replace("`n", "`r`n"))
+            Compress-Archive -Path (Join-Path $payload '*') -DestinationPath (Join-Path $out $edition.Zip) -Force
+            & $iscc "/DPayload=$payload" "/O$($out.FullName)" $edition.Iss
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Push-Location $out
+          $sums = Get-ChildItem -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" }
+          [IO.File]::WriteAllText((Join-Path $PWD 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
+          Pop-Location
+          Get-Content release-assets/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SC-VST-${{ steps.versions.outputs.version }}-${{ steps.versions.outputs.sha }}
+          path: release-assets/
+          if-no-files-found: error
+
+      - name: Créer la release en brouillon
+        if: inputs.draft_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.versions.outputs.version }}'
+          $sha = '${{ steps.versions.outputs.sha }}'
+          $tag = "v$v"
+          $existing = git ls-remote --tags origin | Where-Object { $_ -match "`trefs/tags/$([regex]::Escape($tag))(\^\{\})?$" }
+          if ($existing) {
+            $tagCommit = ($existing | Sort-Object { $_ -like '*^{}' } | Select-Object -Last 1).Split("`t")[0]
+            if ($tagCommit -ne $sha) { throw "Le tag $tag existe déjà sur $tagCommit. Indique une version plus récente dans le champ version." }
+          }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "La release $tag existe déjà." }
+          gh release create $tag --draft --target $sha --title "SC-VST $v" `
+            --notes "Binaires Windows x64 non signés construits par la CI depuis $sha. L'installeur de TimoxVasio SC FX propose TimoxVasio ${{ steps.versions.outputs.timoxvasio }}. Vérifier SHA256SUMS.txt." `
+            (Get-ChildItem release-assets -File).FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
