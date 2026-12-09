@@ -20,13 +20,14 @@ inline std::vector<std::string> filterNames(std::vector<std::string> names, cons
 }
 
 // "Nom copie", then "Nom copie 2", "Nom copie 3"... the first one not taken; kept within 80 bytes.
-inline std::string copyName(const std::string& name, const std::vector<std::string>& taken) {
+inline std::string copyName(const std::string& name, const std::vector<std::string>& taken,bool french=true) {
     auto free = [&](const std::string& n) { return std::none_of(taken.begin(), taken.end(), [&](const std::string& existing) {
         return existing.size()==n.size() && std::equal(existing.begin(),existing.end(),n.begin(),
             [](unsigned char a,unsigned char b){return std::tolower(a)==std::tolower(b);});
     }); };
     for (unsigned i = 1; i < 1000; ++i) {
-        const std::string suffix = i == 1 ? " copie" : " copie " + std::to_string(i);
+        const std::string base = french ? " copie" : " copy";
+        const std::string suffix = i == 1 ? base : base + " " + std::to_string(i);
         auto end = std::min(name.size(), 80 - suffix.size());
         while (end < name.size() && end && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80) --end;
         const auto candidate = name.substr(0,end) + suffix;

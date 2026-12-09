@@ -10,7 +10,8 @@ struct DspArgument {
     std::vector<std::string> controls;
 };
 // Analyse the displayed source without evaluating it or contacting scsynth.
-inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,std::vector<std::string>* helpClasses=nullptr,std::vector<DspArgument>* rows=nullptr) {
+inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,std::vector<std::string>* helpClasses=nullptr,std::vector<DspArgument>* rows=nullptr,bool french=true) {
+    auto tr=[&](std::string_view value){return uiText(value,french);};
     // Each entry follows the positional SC class method, up to its optional mul/add.
     // A leading ! marks a structural argument fixed when the graph is created.
     static const std::map<std::string,std::string> signatures={
@@ -53,8 +54,8 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
     auto ident=[](char c){return std::isalnum(static_cast<unsigned char>(c)) || c=='_';};
     std::ostringstream out;
     out<<"PARAMÈTRES DÉCLARÉS\r\n";
-    for (const auto& name:names) if (!name.empty()) out<<name<<"   ·   réglable dans le VST\r\n";
-    if (names[0].empty()) out<<"Aucun argument de contrôle déclaré.\r\n";
+    for (const auto& name:names) if (!name.empty()) out<<name<<tr("   ·   réglable dans le VST\r\n");
+    if (names[0].empty()) out<<tr("Aucun argument de contrôle déclaré.\r\n");
     std::map<std::string,std::vector<std::string>> dependencies;
     for (const auto& name:names) if (!name.empty()) {
         dependencies[name]={name};
@@ -80,7 +81,7 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
         if (begin==clean.npos) break;
         auto end=clean.find_first_of(";{}",begin);
         if (end==clean.npos || clean[end]!=';') continue;
-        if (!heading) {out<<"\r\nVARIABLES LOCALES · CALCUL\r\n";heading=true;}
+        if (!heading) {out<<tr("\r\nVARIABLES LOCALES · CALCUL\r\n");heading=true;}
         const auto eq=clean.find('=',begin);
         if (eq<end) {
             const auto expr=clean.substr(eq+1,end-eq-1);
@@ -93,7 +94,7 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
         }
         out<<clean.substr(begin,end-begin)<<"\r\n";
     }
-    out<<"\r\nAPPELS ET ARGUMENTS\r\n";
+    out<<tr("\r\nAPPELS ET ARGUMENTS\r\n");
     bool any=false;
     for (size_t i=0;i<clean.size();) {
         if (!std::isupper(static_cast<unsigned char>(clean[i]))) {++i;continue;}
@@ -147,13 +148,13 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
                     const char* kind=fixed?"Fixe à la création":direct?"Réglable":expr=="input"?"Signal":
                         literal && !role.empty() && role!="in" && role!="control" && role!="trig"?"Constante à exposer":
                         literal?"Constante":"Expression calculée";
-                    out<<"  "<<(role.empty()?"arg "+std::to_string(index+1):role)<<" = "<<expr<<"   ·   "<<kind<<"\r\n";
+                    out<<"  "<<(role.empty()?"arg "+std::to_string(index+1):role)<<" = "<<expr<<"   ·   "<<tr(kind)<<"\r\n";
                     const auto ref=modelNotes.find(name+clean.substr(i,3)+" / "+role.substr(0,role.find(':')));
                     if (rows) rows->push_back({name+clean.substr(i,3),
                         role.empty()?"arg "+std::to_string(index+1):role,expr,kind,
-                        ref==modelNotes.end()?std::string{}:"Repère SCMixer · "+ref->second,
+                        ref==modelNotes.end()?std::string{}:tr("Repère SCMixer · ")+tr(ref->second),
                         name,controlsFor(expr)});
-                    if (ref!=modelNotes.end()) out<<"     SCMixer · "<<ref->second<<"\r\n";
+                    if (ref!=modelNotes.end()) out<<"     SCMixer · "<<tr(ref->second)<<"\r\n";
                 }
                 ++index;arg=j+1;
                 if (c==')') break;
@@ -162,8 +163,8 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
         }
         out<<"\r\n";
     }
-    if (!any) out<<"Aucun appel UGen .ar(...) ou .kr(...) identifié.\r\n";
-    out<<"Pour exposer une constante, ajoutez un argument après input, remplacez la constante par son nom et déclarez ses bornes avec // @range.";
+    if (!any) out<<tr("Aucun appel UGen .ar(...) ou .kr(...) identifié.\r\n");
+    out<<tr("Pour exposer une constante, ajoutez un argument après input, remplacez la constante par son nom et déclarez ses bornes avec // @range.");
     return out.str();
 }
 }

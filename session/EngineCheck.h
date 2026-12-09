@@ -1,4 +1,5 @@
 #pragma once
+#include "../vst3/Language.h"
 // TimoxVasio SC FX only: is the TimoxVasio engine there, and recent enough? The check reads
 // GET /api/v1/state, whose "engine.version" names the running engine. Portable so it is unit-tested.
 //
@@ -52,16 +53,17 @@ inline EngineCheck checkEngine(bool reachable, const std::string& body) {
     return check;
 }
 
-inline std::string describe(const EngineCheck& check) {
+inline std::string describe(const EngineCheck& check,bool french=true) {
+    auto tr=[&](std::string_view value){return uiText(value,french);};
     switch (check.result) {
     case EngineCheck::Result::Unreachable:
-        return "TimoxVasio injoignable sur 127.0.0.1:52525 : moteur arrete ou non installe. IN et OUT restent sur la piste.";
+        return tr("TimoxVasio injoignable sur 127.0.0.1:52525 : moteur arrete ou non installe. IN et OUT restent sur la piste.");
     case EngineCheck::Result::TooOld:
-        return "TimoxVasio " + check.version + " detecte : la version " + kMinimumEngine + " ou plus recente est requise.";
+        return "TimoxVasio " + check.version + tr(" detecte : la version ") + kMinimumEngine + tr(" ou plus recente est requise.");
     case EngineCheck::Result::Unknown:
-        return "TimoxVasio detecte, version non communiquee par l'API.";
+        return tr("TimoxVasio detecte, version non communiquee par l'API.");
     default:
-        return "TimoxVasio " + check.version + " detecte.";
+        return "TimoxVasio " + check.version + tr(" detecte.");
     }
 }
 }

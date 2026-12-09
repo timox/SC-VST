@@ -1,4 +1,6 @@
 #include "../vst3/ids.h"
+#include "../vst3/LanguagePreference.h"
+#include <vector>
 #include "pluginterfaces/base/ipluginbase.h"
 #include "pluginterfaces/vst/ivsteditcontroller.h"
 #include "pluginterfaces/gui/iplugview.h"
@@ -178,6 +180,28 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
 #endif
 int wmain(int argc,wchar_t** argv) {
     if (argc!=2 && argc!=3) return 1;
+    struct LanguagePreferenceGuard {
+        HKEY key=nullptr;
+        DWORD type=0,disposition=0;
+        std::vector<BYTE> previous;
+        bool existed=false;
+        LanguagePreferenceGuard() {
+            if (RegCreateKeyExW(HKEY_CURRENT_USER,timox::scfx::uiLanguageKey,0,nullptr,0,KEY_QUERY_VALUE|KEY_SET_VALUE,nullptr,&key,&disposition)!=ERROR_SUCCESS) return;
+            DWORD size=0;
+            existed=RegQueryValueExW(key,L"French",nullptr,&type,nullptr,&size)==ERROR_SUCCESS;
+            previous.resize(size);
+            if (existed) RegQueryValueExW(key,L"French",nullptr,&type,previous.data(),&size);
+            RegDeleteValueW(key,L"French");
+        }
+        ~LanguagePreferenceGuard() {
+            if (!key) return;
+            if (existed) RegSetValueExW(key,L"French",0,type,previous.data(),static_cast<DWORD>(previous.size()));
+            else RegDeleteValueW(key,L"French");
+            RegCloseKey(key);
+            if (disposition==REG_CREATED_NEW_KEY) RegDeleteKeyW(HKEY_CURRENT_USER,timox::scfx::uiLanguageKey);
+        }
+    } preference;
+    if (!preference.key) return 36;
     auto module=LoadLibraryW(argv[1]);
     if (!module) return 2;
     auto init=reinterpret_cast<bool(*)()>(GetProcAddress(module,"InitDll"));
@@ -203,6 +227,39 @@ int wmain(int argc,wchar_t** argv) {
         !GetDlgItem(dlg,214) || !GetDlgItem(dlg,215) || !GetDlgItem(dlg,260) || !GetDlgItem(dlg,262)) return 9;
     if (argc==3 && !checkRouter(factory,host,controller,dlg,argv[2])) return 10;
 #endif
+    // A user preference changes captions immediately without translating editable content.
+    auto caption=[&](int id) { wchar_t value[256]{}; GetDlgItemTextW(dlg,id,value,256); return std::wstring(value); };
+    auto language=[&](int selected) {
+        SendDlgItemMessageW(dlg,274,CB_SETCURSEL,selected,0);
+        SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(274,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,274)));
+    };
+    if (!GetDlgItem(dlg,274)) return 30;
+    if (caption(270)!=L"Main" || SendDlgItemMessageW(dlg,274,CB_GETCURSEL,0,0)!=0) return 37;
+    language(0);
+    if (caption(270)!=L"Main" || caption(209)!=L"Evaluate code") return 31;
+    SetDlgItemTextW(dlg,204,L"{ |input| input } // Fonction");
+    SetDlgItemTextW(dlg,205,L"Notes : Supprimer / Fonction");
+    language(1);
+    if (caption(270)!=L"Principal" || caption(209)!=L"Évaluer le code" ||
+        caption(204)!=L"{ |input| input } // Fonction" || caption(205)!=L"Notes : Supprimer / Fonction") return 32;
+    view->removed(); view=nullptr;
+    view=owned(controller->createView(ViewType::kEditor));
+    if (!view || view->attached(parent,kPlatformTypeHWND)!=kResultOk) return 33;
+    dlg=FindWindowExW(parent,nullptr,L"#32770",nullptr);
+    if (caption(270)!=L"Principal" || SendDlgItemMessageW(dlg,274,CB_GETCURSEL,0,0)!=1) return 34;
+    language(0);
+    if (caption(270)!=L"Main") return 35;
+    SetDlgItemTextW(dlg,204,L"{ |input| LPF.ar(input, 1800) }");
+    SendDlgItemMessageW(dlg,234,BM_CLICK,0,0);
+    ListView_SetItemState(GetDlgItem(dlg,239),1,LVIS_SELECTED|LVIS_FOCUSED,LVIS_SELECTED|LVIS_FOCUSED);
+    wchar_t english[4096]{};
+    GetDlgItemTextW(dlg,232,english,4096);
+    if (!wcsstr(english,L"Moves the cutoff") || wcsstr(english,L"Déplace")) return 38;
+    SendDlgItemMessageW(dlg,233,BM_CLICK,0,0);
+    SetDlgItemTextW(dlg,204,L"@range gain 0 1\r\n{ |input, gain| input * gain }");
+    SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(204,EN_CHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,204)));
+    if (caption(244).find(L"Line 1")==std::wstring::npos) return 39;
+    language(1); // Existing functional assertions below exercise the French presentation.
     // Top tabs: each one shows its own controls only; Principal comes back as it was.
     auto visible=[&](int id){return (GetWindowLongPtrW(GetDlgItem(dlg,id),GWL_STYLE)&WS_VISIBLE)!=0;};
     if (!GetDlgItem(dlg,270) || !GetDlgItem(dlg,271) || !GetDlgItem(dlg,272) || !visible(204) || visible(208) || visible(201)) return 20;

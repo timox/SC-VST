@@ -14,8 +14,8 @@ Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et env
 
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.2/Timox-SC-FX-Direct-1.2.2-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
-| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.3 actif à la fréquence du projet. | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.2/TimoxVasio-SC-FX-1.2.2-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
+| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.3/Timox-SC-FX-Direct-1.2.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/Timox%20SC%20FX%20Direct.zip) |
+| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.3 actif à la fréquence du projet. | [Installateur Windows x64 (.exe)](https://github.com/timox/SC-VST/releases/download/v1.2.3/TimoxVasio-SC-FX-1.2.3-Setup-x64.exe) · [ZIP manuel](https://github.com/timox/SC-VST/raw/refs/heads/main/dist/windows-x64/TimoxVasio%20SC%20FX.zip) |
 
 ## Installation dans Renoise
 
@@ -161,3 +161,14 @@ Sources des schémas dans `docs/diagrams/` : les schémas d’usage sont des SVG
 `test/relay-diff` compare la logique de routage du relais aux scripts PowerShell sur un même état TimoxVasio (PowerShell 7 requis).
 
 Le transport de la version externe provient de [TimoxVasio](https://github.com/timox/TimoxVasio). Le relais embarque [cpp-httplib](https://github.com/yhirose/cpp-httplib) et [nlohmann/json](https://github.com/nlohmann/json), sous licence MIT (`third_party/`). Licence du projet : GPLv3. La compilation Direct ci-dessus désactive le chargement de fichiers son via libsndfile.
+
+### Interface language / Langue de l’interface
+
+Both VST editions open in English by default. Choose **English** or **Français**
+in the top-right menu. The choice is saved for your Windows user and shared by
+both editions; other open instances pick it up when their editor is reopened.
+Code, preset names, listening notes and SuperCollider documentation are kept as authored.
+
+Les deux éditions démarrent en anglais. Le menu **English / Français**, en haut
+à droite, mémorise le choix pour votre compte Windows. Le code, les noms de
+presets, les notes et les pages SuperCollider conservent leur texte d’origine.
