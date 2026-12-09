@@ -148,6 +148,23 @@ int main() {
     threw = false;
     try { change(busy, insert, false); } catch (const std::runtime_error& e) { threw = std::string(e.what()) == "Input already routed by user.b"; }
     CHECK(threw);
+    // A saved route from a closed application does not occupy a live input.
+    json dormant = s;
+    const auto dormantRoute = route("closed.app", "virtual:TimoxVasio:app:closed.exe:output:1",
+                                    insert[0].stable["destinationEndpointId"]);
+    dormant["configuredRoutes"].push_back(dormantRoute);
+    threw = false;
+    std::optional<json> dormantChange;
+    try { dormantChange = change(dormant, insert, false); } catch (const std::runtime_error&) { threw = true; }
+    CHECK(!threw && dormantChange && (*dormantChange)["routes"].size() == 6);
+    if (dormantChange) CHECK((*dormantChange)["routes"][1] == dormantRoute);
+    // ID collisions remain invalid even for inactive saved routes.
+    dormant["configuredRoutes"][1]["id"] = prefix + "send.0";
+    threw = false;
+    try { change(dormant, insert, false); } catch (const std::runtime_error& e) {
+        threw = std::string(e.what()) == "Route ID already used: " + prefix + "send.0";
+    }
+    CHECK(threw);
     json noRevision = s; noRevision.erase("configurationRevision");
     threw = false;
     try { change(noRevision, insert, false); } catch (const std::runtime_error&) { threw = true; }
