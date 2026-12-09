@@ -1,5 +1,10 @@
 # Changelog
 
+## Non publié
+
+- CI : workflow GitHub Actions manuel **Installeurs Windows (manuel)**. Il fixe la version de SC-VST et la release TimoxVasio proposée par l’installeur (SHA-256 lu dans le `SHA256SUMS.txt` de TimoxVasio, `scripts/set-versions.py`), compile SuperCollider 3.14.1, le SDK VST3 et les deux plug-ins, passe les tests et produit les ZIP, les installeurs et `SHA256SUMS.txt`, avec release brouillon en option.
+- Les ZIP ne sont plus versionnés dans `dist/` : ils sont joints aux releases.
+
 ## 1.2.3
 
 - Inactive saved routes from closed applications no longer prevent a VST output from connecting. Active destination conflicts are still rejected and saved routes are preserved.
