@@ -129,6 +129,23 @@ jobs:
           cmake --build build/sc --config Release --target libscsynth
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Installer SuperCollider pour les tests Direct
+        run: |
+          $spec = Get-Content installer/direct.iss -Raw
+          $name = [regex]::Match($spec, "ScInstaller = '([^']+)'").Groups[1].Value
+          $url = [regex]::Match($spec, "ScURL = '([^']+)'").Groups[1].Value
+          $expected = [regex]::Match($spec, "ScSHA256 = '([a-f0-9]{64})'").Groups[1].Value
+          if (-not $name -or -not $url -or -not $expected) { throw 'Référence SuperCollider invalide dans installer/direct.iss.' }
+          $installer = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest ($url + $name) -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 SuperCollider incorrect.' }
+          $process = Start-Process -FilePath $installer -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installation SuperCollider échouée : $($process.ExitCode)." }
+          $root = Join-Path $env:ProgramFiles 'SuperCollider-3.14.1'
+          foreach ($item in 'sclang.exe', 'plugins', 'HelpSource/Classes/LPF.schelp') {
+            if (-not (Test-Path (Join-Path $root $item))) { throw "Dépendance du test Direct absente : $root/$item" }
+          }
+
       - name: Compiler et tester les plug-ins
         run: |
           git clone --depth 1 --branch $env:VST3_TAG --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git build/vst3sdk

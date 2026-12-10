@@ -178,7 +178,7 @@ static bool checkRouter(IPluginFactory* factory, HostApplication* host, IEditCon
     return confirmed;
 }
 #endif
-int wmain(int argc,wchar_t** argv) {
+int runEditorTest(int argc,wchar_t** argv) {
     if (argc!=2 && argc!=3) return 1;
     struct LanguagePreferenceGuard {
         HKEY key=nullptr;
@@ -352,4 +352,10 @@ int wmain(int argc,wchar_t** argv) {
     std::puts("VST3 editor loaded with TimoxVasio track client controls.");
 #endif
     return 0;
+}
+
+int wmain(int argc,wchar_t** argv) {
+    const int result = runEditorTest(argc, argv);
+    if (result) std::fprintf(stderr, "Editor test failed: check %d (test/EditorTest.cpp).\n", result);
+    return result;
 }
