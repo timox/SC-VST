@@ -5,7 +5,7 @@
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
-  #define Version "1.2.3"
+  #define Version "1.2.4"
 #endif
 #define Bundle Product + ".vst3"
 #ifndef Payload
@@ -65,7 +65,7 @@ const
   TvVersion = '1.3.5';
   TvInstaller = 'TimoxVasio-1.3.5-Setup.exe';
   TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.5/';
-  TvSHA256 = '7b4a7a99de053711aed5438684cb2213f5113c0ac6eeed842aa3650132513c51';
+  TvSHA256 = '0042944419bd7ba7b085847a617ed73292d8cfedbe148adfaafb821886e4a812';
   TvMinimum = '1.3.5';
   TvDriverKey = 'CLSID\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\InprocServer32';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';

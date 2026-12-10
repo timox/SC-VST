@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(TimoxScFx VERSION 1.2.3 LANGUAGES CXX)
+project(TimoxScFx VERSION 1.2.4 LANGUAGES CXX)
 enable_testing()
 add_executable(scfx_state_test test/PresetTest.cpp)
 target_compile_features(scfx_state_test PRIVATE cxx_std_17)
