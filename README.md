@@ -15,7 +15,7 @@ Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et env
 | Édition | Prérequis | Téléchargement |
 |---|---|---|
 | **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `Timox-SC-FX-Direct-<version>-Setup-x64.exe` ou ZIP manuel `Timox-SC-FX-Direct-<version>.zip` |
-| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.3 actif à la fréquence du projet. | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `TimoxVasio-SC-FX-<version>-Setup-x64.exe` ou ZIP manuel `TimoxVasio-SC-FX-<version>.zip` |
+| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.5 (API 2.0, transport v10) actif à la fréquence du projet. | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `TimoxVasio-SC-FX-<version>-Setup-x64.exe` ou ZIP manuel `TimoxVasio-SC-FX-<version>.zip` |
 
 ## Installation dans Renoise
 
@@ -160,11 +160,11 @@ Les changements de version sont enregistrés par un commit sur la branche choisi
 
 Pourquoi un relais : TimoxVasio reconnaît ses clients par processus, alors qu’un plug-in vit dans le processus de l’hôte. Sans processus propre, toutes les pistes se confondraient avec Renoise. Chaque instance de **TimoxVasio SC FX** lance donc un petit processus, `scfx-relay.exe`, qui la représente auprès de TimoxVasio et demande les routes IN et OUT choisies dans l’éditeur. Il ne traite pas le son et ignore ce qui se trouve au bout des câbles. Il ne fait rien de lui-même : il agit à chaque demande du plug-in (sélection, liste des ports, nom de piste), envoie sa demande au moteur sans attendre d’accusé de réception, puis relit l’état une fois pour afficher ce que TimoxVasio a retenu : c’est l’implémentation générique d’un client TimoxVasio, ici utilisée par un plug-in SuperCollider. **Direct** n’en a pas besoin, puisqu’il ne passe pas par TimoxVasio.
 
-![Séquence du relais : lancé par le plug-in, il charge TimoxVasio.dll, réserve un slot, publie les noms des ports et signale l’état des routes ; l’audio passe directement du plug-in au moteur.](docs/images/schema-relais-client-timoxvasio.png)
+![Séquence du relais : lancé par le plug-in, il charge TimoxVasio.dll, utilise une identité PID + instant de démarrage, publie les noms des ports et signale l’état des routes ; l’audio passe directement du plug-in au moteur.](docs/images/schema-relais-client-timoxvasio.png)
 
 <sub>Source : [docs/diagrams/relais-client-timoxvasio.mmd](docs/diagrams/relais-client-timoxvasio.mmd)</sub>
 
-Le relais est livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, réserve un slot, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
+Le relais est livré dans `Contents/Resources/session`. Le plug-in ouvre le canal audio au nom de ce processus, qui garde `TimoxVasio.dll` chargée, utilise une identité PID + instant de démarrage, pose les câbles demandés par l'éditeur (`configuration.apply`), nomme ses ports (`client.routing.publish`) et signale l'état de l'envoi et du retour. L'audio ne passe pas par lui, et il ignore ce qui se trouve au bout des câbles. Le nom publié reprend celui de l'hôte et de la piste, par exemple « Renoise · Basse ». Sans `scfx-relay.exe` dans le bundle, le plug-in revient au relais PowerShell `runtime.ps1`, en mode routage seulement (les câbles du patchbay n’y ouvrent pas l’échange audio).
 
 Sources des schémas dans `docs/diagrams/` : les schémas d’usage sont des SVG exportés en PNG à 2× (les cas d’usage sont générés par `python3 docs/diagrams/usage_cases.py --png`) ; la séquence du relais est générée avec [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) (`mmdc -i docs/diagrams/relais-client-timoxvasio.mmd -o docs/images/schema-relais-client-timoxvasio.png -s 2 -b white`).
 
@@ -182,3 +182,11 @@ Code, preset names, listening notes and SuperCollider documentation are kept as 
 Les deux éditions démarrent en anglais. Le menu **English / Français**, en haut
 à droite, mémorise le choix pour votre compte Windows. Le code, les noms de
 presets, les notes et les pages SuperCollider conservent leur texte d’origine.
+
+## Dépendance client TimoxVasio
+
+Le transport audio vient du [SDK client TimoxVasio](https://github.com/timox/TimoxVasio/tree/main/sdk/client), épinglé à un commit dans `CMakeLists.txt` et lié via `TimoxVasio::Client`. Le relais reste ici : il gère les sessions, les choix IN/OUT et les noms de pistes du VST. Aucune copie du transport n’est maintenue dans SC-VST.
+
+Pour compiler sans téléchargement avec le dépôt voisin, ajouter `-DFETCHCONTENT_SOURCE_DIR_TIMOXVASIO=C:/Users/timo/Documents/GitHub/TimoxVasio` à la configuration CMake (adapter le chemin). Le SDK exige Windows, C++17 et un moteur compatible API 2.0 / transport v10.
+
+Le workflow **Installeurs Windows (manuel)** récupère cette même révision du SDK avant les compilations longues. Pousser d’abord le commit SDK dans TimoxVasio, puis les changements SC-VST. La release TimoxVasio proposée par l’installeur doit être publiée et au moins en version 1.3.5 ; le workflow lit son `SHA256SUMS.txt`. Les ZIP et Setup sont disponibles dans les artefacts du run, et dans une release brouillon si cette option est cochée.

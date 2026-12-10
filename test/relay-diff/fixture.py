@@ -1,5 +1,5 @@
 import json
-def client(pid,name,slot,i,o): return {"pid":pid,"processName":name,"routingInstance":slot,"routingProcessStart":"133","inputChannels":i,"outputChannels":o}
+def client(pid,name,slot,i,o): return {"pid":pid,"processName":name,"processStart":"133","inputChannels":i,"outputChannels":o}
 def route(id,s,d): return {"id":id,"sourceEndpointId":s,"destinationEndpointId":d,"gainDb":0,"mute":False}
 P="com.timoxvasio.scfx.vst.abc."
 state={

@@ -1,7 +1,7 @@
 ; Build from the payload of the published TimoxVasio SC FX ZIP:
 ;   ISCC /DPayload=<extracted ZIP directory> timoxvasio-sc-fx.iss
-; TimoxVasio SC FX needs SuperCollider 3.14.1 x64 (the same engine as Direct) and TimoxVasio 1.3.3 or
-; later (multi-instance routing and verified plug-in attachment). The wizard checks both and offers to download and run their
+; TimoxVasio SC FX needs SuperCollider 3.14.1 x64 (the same engine as Direct) and TimoxVasio 1.3.5 or
+; later (API 2.0 and shared transport v10). The wizard checks both and offers to download and run their
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
@@ -62,11 +62,11 @@ const
   ScInstaller = 'SuperCollider-3.14.1_Release-x64-VS-426edf6.exe';
   ScURL = 'https://github.com/supercollider/supercollider/releases/download/Version-3.14.1/';
   ScSHA256 = 'ebb27352978539ad5d0e8bb6707cee10c3c59abcd9acb0c2b2d6221081396f30';
-  TvVersion = '1.3.3';
-  TvInstaller = 'TimoxVasio-1.3.3-Setup.exe';
-  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.3/';
-  TvSHA256 = 'd82e976376322f92b39f3c9e66d6c0217322a9f55de8720c1fcef09e8a7436bd';
-  TvMinimum = '1.3.3';
+  TvVersion = '1.3.5';
+  TvInstaller = 'TimoxVasio-1.3.5-Setup.exe';
+  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.3.5/';
+  TvSHA256 = '7b4a7a99de053711aed5438684cb2213f5113c0ac6eeed842aa3650132513c51';
+  TvMinimum = '1.3.5';
   TvDriverKey = 'CLSID\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\InprocServer32';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
 var

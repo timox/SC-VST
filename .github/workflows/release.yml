@@ -40,6 +40,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Fixer les versions
         id: versions
@@ -52,6 +54,10 @@ jobs:
           if (-not $tv) {
             $tv = (gh release view -R timox/TimoxVasio --json tagName -q .tagName) -replace '^v', ''
             if ($LASTEXITCODE -ne 0 -or -not $tv) { throw 'Impossible de lire la dernière release TimoxVasio.' }
+          }
+          $minimum = [regex]::Match((Get-Content installer/timoxvasio-sc-fx.iss -Raw), "TvMinimum = '([^']+)'").Groups[1].Value
+          if ([version]($tv -replace '-.*$', '') -lt [version]$minimum) {
+            throw "TimoxVasio $tv est incompatible : choisir et publier une release $minimum ou plus récente."
           }
           $sums = Join-Path $env:RUNNER_TEMP 'timoxvasio'
           gh release download "v$tv" -R timox/TimoxVasio -p SHA256SUMS.txt -D $sums --clobber
@@ -75,14 +81,35 @@ jobs:
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -am "Version $version (TimoxVasio $tv)"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git fetch origin '${{ github.ref_name }}'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git rebase 'origin/${{ github.ref_name }}'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             git push origin "HEAD:${{ github.ref_name }}"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $version = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(TimoxScFx VERSION ([\d.]+)').Groups[1].Value
+          $sdkRevision = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'GIT_TAG ([a-f0-9]{40})').Groups[1].Value
+          if (-not $sdkRevision) { throw 'Révision SDK TimoxVasio absente de CMakeLists.txt.' }
+          "sdk_sha=$sdkRevision" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           "timoxvasio=$tv" >> $env:GITHUB_OUTPUT
           "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
           $global:LASTEXITCODE = 0
+
+      # Fail before the expensive builds if the pinned SDK commit has not been pushed.
+      - name: Récupérer le SDK client TimoxVasio épinglé
+        uses: actions/checkout@v4
+        with:
+          repository: timox/TimoxVasio
+          ref: ${{ steps.versions.outputs.sdk_sha }}
+          path: build/timoxvasio-sdk
+          persist-credentials: false
+          sparse-checkout: |
+            sdk/client
+            include
+            src
 
       - name: Cache SuperCollider
         id: sc-cache
@@ -109,7 +136,8 @@ jobs:
           $sc = (Resolve-Path build/supercollider).Path
           $sdk = (Resolve-Path build/vst3sdk).Path
           $scBuild = (Resolve-Path build/sc).Path
-          cmake -S . -B build/plugins -G 'Visual Studio 17 2022' -A x64 "-DVST3_SDK_ROOT=$sdk" "-DSC_SOURCE_ROOT=$sc" "-DSC_BUILD_ROOT=$scBuild" -DSCFX_BUILD_DIRECT=ON
+          $clientSdk = (Resolve-Path build/timoxvasio-sdk).Path
+          cmake -S . -B build/plugins -G 'Visual Studio 17 2022' -A x64 "-DVST3_SDK_ROOT=$sdk" "-DSC_SOURCE_ROOT=$sc" "-DSC_BUILD_ROOT=$scBuild" "-DFETCHCONTENT_SOURCE_DIR_TIMOXVASIO=$clientSdk" -DSCFX_BUILD_DIRECT=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build/plugins --config Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

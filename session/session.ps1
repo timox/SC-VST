@@ -16,8 +16,8 @@ function Get-Client($State, $Id, $Name) {
 function Endpoint($Client,$Direction,$Channel,[bool]$Stable) {
     $owner = [string]$Client.pid
     if ($Stable) {
-        $owner = 'app:' + $Client.processName.ToLowerInvariant()
-        if ($Client.routingInstance) { $owner += ':' + $Client.routingInstance }
+        if (!$Client.processStart -or $Client.processStart -eq '0') {throw 'Missing TimoxVasio processStart.'}
+        $owner += '@' + $Client.processStart
     }
     "virtual:TimoxVasio:${owner}:${Direction}:$Channel"
 }

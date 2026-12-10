@@ -3,8 +3,8 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../session/router.ps1"
 function Assert($ok,$message) {if (!$ok){throw $message}}
 function Apply-Change($payload) {$script:applied=$payload}
-$bridge=@{pid=44;processName='powershell.exe';routingInstance='slot4'}
-$app=@{pid=50;processName='Synth.exe';routingInstance='slot1';inputChannels=1,2;outputChannels=3,4}
+$bridge=@{pid=44;processName='powershell.exe';processStart='133'}
+$app=@{pid=50;processName='Synth.exe';processStart='133';inputChannels=1,2;outputChannels=3,4}
 $windows=@{processId=71;creationTime='1234';displayName='Player';imagePath='C:\Apps\Player.exe'}
 $other=@{id='existing';sourceEndpointId='x';destinationEndpointId='y';mute=$false;gainDb=0}
 $state=@{virtualDrivers=@(@{id='TimoxVasio';clients=@($bridge,$app)});
@@ -34,7 +34,7 @@ try {Switch-RouterRoutes $state @() $outgoing; throw 'Unexpected success.'}
 catch {if ($_ -notmatch 'Input already routed by busy'){throw}}
 'Passed stereo receive, send, duplex, conflict, capture and cleanup.'
 
-$peer=@{pid=61;processName='scsynth.exe';routingInstance='slot6'}
+$peer=@{pid=61;processName='scsynth.exe';processStart='133'}
 $patch=@(Chain-Cables $ports @($win.key,$dest.key) $bridge $null 'chain.')
 Assert ($patch.Count -eq 2 -and $patch[0].capture.processId -eq 71 -and $patch[1].destination -eq $dest.live[1]) 'Direct stereo patch.'
 $wet=@(Chain-Cables $ports @($source.key,$dest.key) $bridge $peer 'chain.')

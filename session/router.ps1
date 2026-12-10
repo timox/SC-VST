@@ -20,7 +20,7 @@ function Get-RouterPorts($state,$ownerPidValue,$bridgePid,$apps,$instanceId) {
             $channels=$client.("${direction}Channels")
             foreach ($ch in $channels) {
                 if ($ch%2 -ne 1 -or $channels -notcontains ($ch+1)) {continue}
-                Route-Pair $leg "$($client.processName) $($client.routingInstance) - $ch/$($ch+1)" (Endpoint $client $direction $ch $true) (Endpoint $client $direction ($ch+1) $true) (Endpoint $client $direction $ch $false) (Endpoint $client $direction ($ch+1) $false)
+                Route-Pair $leg "$($client.processName) PID $($client.pid) - $ch/$($ch+1)" (Endpoint $client $direction $ch $true) (Endpoint $client $direction ($ch+1) $true) (Endpoint $client $direction $ch $false) (Endpoint $client $direction ($ch+1) $false)
             }
         }
     }
@@ -130,11 +130,7 @@ function Run-Router {
         try {
             $state=Get-State
             $bridge=Get-Client $state $PID powershell.exe
-            if ($bridge.routingProcessStart -ne $bridgeBirth) {throw 'Instance TimoxVasio indisponible.'}
-            if ($bridge.routingInstance -ne "slot$bridgeSlot") {
-                Set-Instance $bridge $bridgeSlot
-                continue
-            }
+            if ($bridge.processStart -ne $bridgeBirth) {throw 'Instance TimoxVasio indisponible.'}
             if ($state.capabilities.wasapiProcessLoopback -and ($tick++ % 10 -eq 0)) {
                 $apps=@($state.windowsAudioApplications | Where-Object processId)
                 $known=@($apps.processId)
@@ -152,7 +148,7 @@ function Run-Router {
             $ports=@(Get-RouterPorts $state $OwnerPid $PID $apps $Instance.ToString('N'))
             if ($peer) {
                 $current=Get-Client $state $peer.pid scsynth.exe
-                if (!$current -or $current.routingProcessStart -ne $peerBirth -or $current.routingInstance -ne "slot$scSlot") {
+                if (!$current -or $current.processStart -ne $peerBirth) {
                     throw 'SuperCollider indisponible.'
                 }
                 $ports=@($ports | Where-Object { !$_.live -or !$_.live[0].StartsWith("virtual:TimoxVasio:$($peer.pid):") })

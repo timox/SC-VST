@@ -1,9 +1,9 @@
 // scfx-relay.exe — one process per TimoxVasio SC FX instance.
 //
 // TimoxVasio identifies clients by process. The plug-in creates its audio mapping in the name of
-// this relay's PID, so every instance appears as its own client with its own routing slot. The relay
+// this relay's PID, so every instance appears as its own client identified by PID and process creation time. The relay
 // keeps TimoxVasio.dll loaded (the engine's module scan requires it), drives the TimoxVasio API
-// (REST state, application instances, WebSocket configuration.apply) and names the instance's ports
+// (REST state and WebSocket configuration.apply) and names the instance's ports
 // (client.routing.publish). Audio never passes through this process, and the relay does not know what
 // sits at the other end of a cable: SuperCollider, another DAW or a hardware output are all TimoxVasio
 // clients that the user wires in the patchbay or through the plug-in's IN/OUT selectors.
@@ -124,8 +124,6 @@ public:
         instanceId_ = n;
         session_.tag = instanceId_;
         prefix_ = "com.timoxvasio.scfx.vst." + instanceId_ + ".";
-        // Same first slot as runtime.ps1: the low 16 bits of the GUID.
-        firstSlot_ = 1 + static_cast<int>((g.Data1 & 0xFFFF) % 65535);
         self_ = utf8(selfPath().filename().wstring());
         resources_ = selfPath().parent_path();
     }
@@ -137,7 +135,6 @@ private:
     Api api_;
     std::string instanceId_, prefix_, self_;
     fs::path resources_;
-    int firstSlot_ = 1, bridgeSlot_ = 0;
     std::string bridgeBirth_;
     std::vector<relay::Cable> cables_;
     std::array<std::string, 2> selection_{"-", "-"};   // IN and OUT keys last applied, "-" = the track
@@ -154,8 +151,6 @@ private:
         return c ? *c : json();
     }
     void loadDriver();
-    void setInstance(const json& client, int index) const;
-    int reserve(const json& client);
     void switchRoutes(const json& state, const std::vector<relay::Cable>& old, const std::vector<relay::Cable>& next) const {
         if (auto payload = relay::switchRoutes(state, old, next)) api_.apply(*payload);
     }
@@ -195,7 +190,7 @@ void Relay::publishNames(const json& state) {
     // The relay is a plug-in insert of the host process: TimoxVasio draws it on the host's band and
     // drops it as soon as this relay, the plug-in process or the DAW exits.
     auto report = [&](const json& client) -> json {
-        json r = {{"processId", client["pid"]}, {"processName", relay::field(client, "processName")}, {"displayName", fit(name)},
+        json r = {{"processId", client["pid"]}, {"processStart", client["processStart"]}, {"processName", relay::field(client, "processName")}, {"displayName", fit(name)},
             {"sources", json::array({{{"id", "in"}, {"name", inName}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false},
                 {"hostSide", "replacesTrackInput"}, {"active", selection_[0] != "-"}}})},
             {"outputs", json::array({{{"id", "out"}, {"name", outName}, {"outputChannels", {1, 2}}, {"gain", 1},
@@ -224,33 +219,6 @@ void Relay::loadDriver() {
     HMODULE module = nullptr;
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"TimoxVasio.dll", &module))
         throw std::runtime_error("TimoxVasio.dll not loaded in the relay.");
-}
-
-void Relay::setInstance(const json& client, int index) const {
-    const auto start = relay::field(client, "routingProcessStart");
-    if (client.is_null() || start.empty() || start == "0") throw std::runtime_error("TimoxVasio 1.3.2 multi-instance API required.");
-    if (relay::field(client, "routingInstance") == "slot" + std::to_string(index)) return;
-    api_.putInstance({{"pid", client["pid"]}, {"processStart", client["routingProcessStart"]}, {"index", index}});
-}
-
-// First free slot from the instance's own start point; a slot used by foreign routes is skipped,
-// a slot claimed by another process answers 409.
-int Relay::reserve(const json& client) {
-    for (int i = 0; i < 128; ++i) {
-        const int n = 1 + (firstSlot_ - 1 + i) % 65535;
-        const auto stem = "virtual:TimoxVasio:app:" + relay::lower(relay::field(client, "processName")) + ":slot" + std::to_string(n) + ":";
-        const auto state = api_.state();
-        bool unrelated = false;
-        for (const auto& r : relay::items(state, "configuredRoutes")) {
-            if (relay::startsWith(relay::field(r, "id"), prefix_)) continue;
-            if (relay::startsWith(relay::field(r, "sourceEndpointId"), stem) || relay::startsWith(relay::field(r, "destinationEndpointId"), stem))
-                unrelated = true;
-        }
-        if (unrelated) continue;
-        try { setInstance(client, n); return n; }
-        catch (const HttpStatus& e) { if (e.status != 409) throw; }
-    }
-    throw std::runtime_error("No free TimoxVasio instance slot.");
 }
 
 // The host, this relay and every process it started: never offered as IN or OUT.
@@ -304,23 +272,14 @@ void Relay::refreshApps(const json& state) {
 void Relay::runRouter() {
     const bool chain = session_.exists("chain");
     std::string last;
-    bool slotChecked = false;
     for (;;) {
         session_.check();
         std::string feedback;
         try {
             auto state = api_.state();
             const auto self = bridge(state);
-            if (self.is_null() || relay::field(self, "routingProcessStart") != bridgeBirth_)
+            if (self.is_null() || relay::field(self, "processStart") != bridgeBirth_)
                 throw std::runtime_error("Instance TimoxVasio indisponible.");
-            if (!slotChecked) {
-                if (relay::field(self, "routingInstance") != "slot" + std::to_string(bridgeSlot_)) {
-                    setInstance(self, bridgeSlot_);
-                    session_.pause(1);
-                    continue;
-                }
-                slotChecked = true;
-            }
             const auto request = session_.read("selection");
             const bool listWanted = session_.exists("ports-request") || apps_.empty();
             if (listWanted) {
@@ -408,23 +367,22 @@ int Relay::run() {
                 auto s = api_.state();
                 if (!bridge(s).is_null()) return s;
                 session_.write("status", "Moteur TimoxVasio lance, en attente de la detection de la piste...");
-            } catch (const std::exception&) {
-                session_.write("status", "Moteur TimoxVasio injoignable (API 127.0.0.1:52525) : lancez TimoxVasio.");
+            } catch (const std::exception& e) {
+                session_.write("status", e.what());
             }
             return std::nullopt;
-        }, "Moteur TimoxVasio injoignable : lancez TimoxVasio.");
+        }, "TimoxVasio did not detect the relay transport (API 2.0 / transport v10 required).");
         const auto engine = timox::scfx::checkEngine(true, initial->dump());
         if (engine.result == timox::scfx::EngineCheck::Result::TooOld) throw std::runtime_error(timox::scfx::describe(engine));
         const auto rate = relay::number(initial->value("engine", json::object()), "sampleRate", -1);
         if (rate != opt_.rate)
             throw std::runtime_error("DAW rate " + std::to_string(opt_.rate) + " Hz; TimoxVasio rate " + std::to_string(rate) + " Hz.");
-        bridgeBirth_ = relay::field(bridge(*initial), "routingProcessStart");
+        bridgeBirth_ = relay::field(bridge(*initial), "processStart");
         session_.write("claimed", "1");
         session_.waitFor([&] { return session_.exists("transport-ready"); }, "Transport not ready.");
         auto self = bridge(api_.state());
-        if (relay::field(self, "routingProcessStart") != bridgeBirth_) throw std::runtime_error("ASIO client changed.");
-        bridgeSlot_ = reserve(self);
-        timox::scfx::logEvent("relay", instanceId_, "emplacement slot" + std::to_string(bridgeSlot_) + " reserve");
+        if (relay::field(self, "processStart") != bridgeBirth_) throw std::runtime_error("ASIO client changed.");
+        if (bridgeBirth_.empty() || bridgeBirth_ == "0") throw std::runtime_error("Missing TimoxVasio processStart.");
         publisher_ = std::make_unique<relay::Publisher>(api_);
         publishNames(api_.state());
         runRouter();

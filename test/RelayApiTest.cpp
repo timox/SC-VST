@@ -25,12 +25,6 @@ struct FakeEngine {
             std::lock_guard<std::mutex> g(lock);
             res.set_content(state.dump(), "application/json");
         });
-        server.Put("/api/v1/application-instances", [this](const httplib::Request& req, httplib::Response& res) {
-            const auto body = json::parse(req.body);
-            if (body["index"] == 1) { res.status = 409; res.set_content("taken", "text/plain"); return; }
-            std::lock_guard<std::mutex> g(lock);
-            state["claimed"] = body;
-        });
         server.set_pre_request_handler([this](const httplib::Request& req, httplib::Response& res) {
             if (req.matched_route == "/api/v1/ws") {
                 std::lock_guard<std::mutex> g(lock);
@@ -106,12 +100,6 @@ int main() {
     Api api(engine.port);
 
     CHECK(api.state()["configurationRevision"] == 1);
-    int status = 0;
-    try { api.putInstance({{"pid", 1}, {"processStart", "9"}, {"index", 1}}); } catch (const HttpStatus& e) { status = e.status; }
-    CHECK(status == 409);
-    api.putInstance({{"pid", 1}, {"processStart", "9"}, {"index", 2}});
-    CHECK(api.state()["claimed"]["index"] == 2);
-
     api.apply({{"routes", json::array({route("a", "x", "y")})}, {"expectedConfigurationRevision", 1}});
     CHECK(api.state()["configurationRevision"] == 2);
     std::string error;

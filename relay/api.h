@@ -45,14 +45,6 @@ public:
         if (res->status != 200) throw HttpStatus(res->status, "TimoxVasio state: HTTP " + std::to_string(res->status));
         return json::parse(res->body);
     }
-    void putInstance(const json& body) const {
-        httplib::Client client(host_, port_);
-        timeouts(client);
-        auto res = client.Put("/api/v1/application-instances", body.dump(), "application/json");
-        if (!res) throw std::runtime_error("TimoxVasio API unavailable: " + httplib::to_string(res.error()));
-        if (res->status < 200 || res->status >= 300)
-            throw HttpStatus(res->status, "TimoxVasio instance claim: HTTP " + std::to_string(res->status) + " " + res->body);
-    }
     // One command on a short-lived connection subscribed to no event: the engine sends only the reply.
     // The read timeout is the call's own limit.
     void apply(const json& payload) const { command("configuration.apply", payload); }

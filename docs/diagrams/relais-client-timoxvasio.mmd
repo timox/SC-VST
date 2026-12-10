@@ -8,7 +8,7 @@ sequenceDiagram
     Note over R: charge et épingle TimoxVasio.dll
     P->>T: ouvre le canal audio au nom du PID du relais
     Note over T: détecte le client<br/>(mapping + module chargé)
-    R->>T: réserve un slot (application-instances)
+    Note over R,T: identité PID + processStart (API 2.0)
     P->>R: nom de la piste
     R->>T: publie les noms des ports « Renoise · Basse »
     U->>T: câble l'envoi et le retour de la piste

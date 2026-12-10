@@ -75,13 +75,13 @@ inline const json* findClient(const json& state, std::uint32_t pid, const std::s
     }
     return nullptr;
 }
-// Stable IDs survive a client restart; live IDs name the current process.
+// Stored IDs include process creation time; live IDs name the current process.
 inline std::string endpoint(const json& client, const std::string& direction, long long channel, bool stable) {
     std::string owner = field(client, "pid");
     if (stable) {
-        owner = "app:" + lower(field(client, "processName"));
-        const auto instance = field(client, "routingInstance");
-        if (!instance.empty()) owner += ":" + instance;
+        const auto start = field(client, "processStart");
+        if (start.empty() || start == "0") throw std::runtime_error("Missing TimoxVasio processStart.");
+        owner += "@" + start;
     }
     return "virtual:TimoxVasio:" + owner + ":" + direction + ":" + std::to_string(channel);
 }
@@ -196,7 +196,7 @@ inline std::vector<PortPair> routerPorts(const json& state, const std::set<std::
                     if (!v.is_number()) continue;
                     const auto ch = v.get<long long>();
                     if (ch % 2 != 1 || !has(ch + 1)) continue;
-                    out.push_back(pair(leg, field(client, "processName") + " " + field(client, "routingInstance") + " - " +
+                    out.push_back(pair(leg, field(client, "processName") + " " + "PID " + field(client, "pid") + " - " +
                         std::to_string(ch) + "/" + std::to_string(ch + 1),
                         endpoint(client, direction, ch, true), endpoint(client, direction, ch + 1, true),
                         endpoint(client, direction, ch, false), endpoint(client, direction, ch + 1, false)));
