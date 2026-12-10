@@ -102,6 +102,7 @@ scfx_resources(TimoxScFx direct/SystemOverwrites
     session/SystemOverwrites/SessionStartup.sc)
 add_executable(scfx_editor_test test/EditorTest.cpp)
 target_link_libraries(scfx_editor_test PRIVATE sdk_hosting)
+target_compile_options(scfx_editor_test PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 add_test(NAME scfx_router COMMAND powershell.exe -NoProfile -File "${CMAKE_CURRENT_SOURCE_DIR}/test/RouterTest.ps1")
 add_test(NAME scfx_editor COMMAND scfx_editor_test "$<TARGET_FILE:TimoxScFx>")
 
@@ -127,6 +128,7 @@ if(SCFX_BUILD_DIRECT)
     add_executable(scfx_direct_editor_test test/EditorTest.cpp)
     target_compile_definitions(scfx_direct_editor_test PRIVATE SCFX_DIRECT)
     target_link_libraries(scfx_direct_editor_test PRIVATE sdk_hosting)
+    target_compile_options(scfx_direct_editor_test PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
     add_test(NAME scfx_direct_editor COMMAND scfx_direct_editor_test "$<TARGET_FILE:TimoxScFxDirect>")
 endif()
 
