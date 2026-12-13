@@ -1,21 +1,46 @@
 # SC-VST
 
-Deux effets stéréo VST3 pour Windows x64, qui calculent tous deux une fonction SuperCollider dans le plug-in, avec le même moteur et le même éditeur. Ils diffèrent par la source et la destination du son : **Direct** traite la piste ; **TimoxVasio SC FX** peut aussi prendre sa source (IN) ou envoyer son résultat (OUT) vers un autre logiciel par [TimoxVasio](https://github.com/timox/TimoxVasio). TimoxVasio SC FX sert de démonstration du principe d’un client TimoxVasio : depuis l’hôte, il utilise le routage TimoxVasio sans passer par l’interface principale de TimoxVasio.
+**SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Les deux plug-ins VST3 pour Windows x64 partagent le même éditeur. Choisissez l’édition selon le trajet du son.
 
-| Usage | Plug-in |
-|---|---|
-| Écrire et régler un effet SuperCollider sur la piste | **Direct** |
-| Traiter avec SuperCollider le son d’un autre logiciel ou d’une entrée de la carte son | **TimoxVasio SC FX** (IN = port TimoxVasio) |
-| Envoyer le résultat vers un autre logiciel ou une sortie de la carte son | **TimoxVasio SC FX** (OUT = port TimoxVasio) |
-| Utiliser une piste Renoise comme piste de routage entre logiciels, avec traitement SuperCollider | **TimoxVasio SC FX** (IN et OUT = ports) |
-| Mesurer la latence d’un aller-retour par TimoxVasio | **TimoxVasio SC FX** |
+### Sans TimoxVasio · ajouter un écho à une piste
 
-Pour un premier essai guidé, avec captures (Direct, puis Firefox traité et envoyé dans Ableton Live) : [prise en main rapide](docs/quickstart.md).
+Insérez **Timox SC FX Direct** dans Renoise. L’effet reçoit la guitare enregistrée sur la piste et renvoie le son traité à cette même piste.
 
-| Édition | Prérequis | Téléchargement |
+```mermaid
+flowchart LR
+    G["Guitare dans Renoise"] --> D["SC FX Direct · écho"]
+    D --> R["Sortie de la piste"]
+```
+
+### Avec TimoxVasio · traiter le son d’un autre logiciel
+
+Vous voulez appliquer cet écho au son de Firefox, puis enregistrer le résultat dans Ableton Live. Dans **TimoxVasio SC FX**, choisissez Firefox en entrée et Live en sortie. TimoxVasio relie les trois logiciels.
+
+```mermaid
+flowchart LR
+    F["Firefox"] -->|TimoxVasio| P["SC FX dans Renoise · écho"]
+    P -->|TimoxVasio| L["Ableton Live · enregistrement"]
+```
+
+[Suivre la prise en main illustrée](docs/quickstart.md)
+
+## [SC-VST 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4)
+
+Le relais utilise désormais le SDK client TimoxVasio avec l’API 2.0 et le transport audio v10. Les deux éditions sont disponibles en [installateurs et archives ZIP](https://github.com/timox/SC-VST/releases/tag/v1.2.4).
+
+### Versions compatibles
+
+Les deux effets nécessitent **SuperCollider 3.14.1 x64** installé dans `C:\Program Files\SuperCollider-3.14.1`. Les installateurs proposent de l’installer si nécessaire.
+
+| Édition | Routage | Téléchargement Windows x64 |
 |---|---|---|
-| **Timox SC FX Direct** | SuperCollider 3.14.1 x64 installé dans `C:\Program Files\SuperCollider-3.14.1` | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `Timox-SC-FX-Direct-<version>-Setup-x64.exe` ou ZIP manuel `Timox-SC-FX-Direct-<version>.zip` |
-| **TimoxVasio SC FX** | SuperCollider 3.14.1 x64 installé comme pour Direct, et moteur TimoxVasio 1.3.5 (API 2.0, transport v10) actif à la fréquence du projet. | [Dernière release](https://github.com/timox/SC-VST/releases/latest) : `TimoxVasio-SC-FX-<version>-Setup-x64.exe` ou ZIP manuel `TimoxVasio-SC-FX-<version>.zip` |
+| **Timox SC FX Direct** | Sur la piste de l’hôte. | [Installer Direct](https://github.com/timox/SC-VST/releases/download/v1.2.4/Timox-SC-FX-Direct-1.2.4-Setup-x64.exe) |
+| **TimoxVasio SC FX** | Utilisez [TimoxVasio 1.3.10](https://github.com/timox/TimoxVasio/releases/tag/v1.3.10) à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
+
+**TimoxVasio** relie les canaux des applications entre eux et à la carte son. Si vous avez déjà la version 1.3.10, conservez-la. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
+
+[**SCMixer 0.2.7**](https://github.com/timox/SCMixer/releases/tag/v0.2.7) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST.
+
 
 ## Installation dans Renoise
 
@@ -105,9 +130,9 @@ Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client
 
 ![Onglet TimoxVasio du plug-in : moteur 1.3.3 détecté, API 1.1, 48000 Hz, 512 échantillons ; 10 routes dont 4 demandées par SC FX ; client de la piste IN on, OUT on.](docs/images/capture-onglet-timoxvasio.png)
 
-*Capture de l'onglet TimoxVasio dans la situation du cas 4. En haut, le moteur détecté et son format. Au milieu, les routes déployées dans TimoxVasio : les 4 marquées [SC FX] sont celles du plug-in (copie WASAPI de Firefox vers son entrée, sa sortie vers Live) ; les autres ont été posées à la main. En bas, l'état du client de cette piste.*
+*Capture historique du cas 4, réalisée avant le passage à l’API 2.0. En haut, le moteur détecté et son format. Au milieu, les routes déployées dans TimoxVasio : les 4 marquées [SC FX] sont celles du plug-in (copie WASAPI de Firefox vers son entrée, sa sortie vers Live) ; les autres ont été posées à la main. En bas, l'état du client de cette piste.*
 
-Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.3, l’état affiche une erreur ; la connexion est retentée à la prochaine action (Appliquer IN/OUT, ouverture d’une liste, Actualiser) ou à la réactivation du plug-in. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
+Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.5, l’état affiche une erreur ; la connexion est retentée à la prochaine action (Appliquer IN/OUT, ouverture d’une liste, Actualiser) ou à la réactivation du plug-in. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
 
@@ -115,7 +140,7 @@ Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.
 
 ### Installation de TimoxVasio SC FX
 
-L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCollider 3.14.1 x64 et TimoxVasio 1.3.3 ou plus récent. Pour chaque composant absent ou trop ancien, il propose de télécharger l’installeur officiel (pour TimoxVasio, la release fixée par `TvVersion`), en vérifie la somme SHA-256, puis le lance. On peut décocher un composant pour l’installer plus tard. Construction : `ISCC /DPayload=<dossier du ZIP TimoxVasio SC FX extrait> installer\timoxvasio-sc-fx.iss`.
+L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCollider 3.14.1 x64 et TimoxVasio 1.3.5 ou plus récent. Pour chaque composant absent ou trop ancien, il propose de télécharger l’installeur officiel (pour TimoxVasio, la release fixée par `TvVersion`), en vérifie la somme SHA-256, puis le lance. On peut décocher un composant pour l’installer plus tard. Construction : `ISCC /DPayload=<dossier du ZIP TimoxVasio SC FX extrait> installer\timoxvasio-sc-fx.iss`.
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 
