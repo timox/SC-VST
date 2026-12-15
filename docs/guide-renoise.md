@@ -1,6 +1,12 @@
 # Utiliser SC-VST dans Renoise
 
-Le résultat recherché est de traiter une piste stéréo avec une fonction SuperCollider, puis de régler ses paramètres depuis Renoise. Les deux plug-ins installés sur le poste de cette campagne déclarent la version **1.2.4** dans leurs métadonnées. Renoise 3.5.5 est installé séparément. Aucune insertion nouvelle n’a été effectuée dans le morceau en cours pendant cette campagne.
+Le résultat recherché est de traiter une piste stéréo avec une fonction SuperCollider, puis de régler ses paramètres depuis Renoise. Les deux plug-ins installés sur le poste de cette campagne déclarent la version **1.2.4** dans leurs métadonnées. Renoise 3.5.5 est installé séparément. L’utilisateur a inséré une instance sur la piste 10 pendant la campagne ; son moteur SC était encore arrêté au moment de la capture.
+
+[![Interface Timox SC FX ouverte dans Renoise avec une fonction DelayN et le moteur SC arrêté](images/sc-vst-renoise-insere-arrete.png)](images/sc-vst-renoise-insere-arrete.png)
+
+*Capture réelle du 15 décembre 2026 : fonction de délai, source et destination réglées sur Track. Les états **SC stopped**, **0 UGens**, **IN off, OUT off** indiquent que cette image ne prouve pas un traitement actif. Le bandeau affiche SC FX / DIRECT, tandis que le titre et les contrôles de routage mentionnent TimoxVasio ; ces libellés seuls ne permettent pas d’identifier avec certitude l’édition de cette instance. Aucune activation ni évaluation du code n’a été effectuée par l’agent.*
+
+L’acquisition d’origine est un JPEG de 994 × 796 pixels, conservé localement. Le PNG publié est une conversion sans redimensionnement ni nouvelle compression avec perte ; il ne s’agit pas d’une acquisition PNG native.
 
 ## Choisir l’édition
 
