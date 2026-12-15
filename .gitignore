@@ -3,3 +3,8 @@ __pycache__/
 test/relay-diff/state.json
 test/relay-diff/ps.json
 test/relay-diff/cpp.json
+
+# Notes de travail locales et journaux
+/REPRISE*.md
+/docs/REPRISE*.md
+*.log

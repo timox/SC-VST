@@ -6,12 +6,12 @@ Trois essais dans Renoise, du plus simple au plus complet :
 2. TimoxVasio SC FX : traiter le son de Firefox.
 3. TimoxVasio SC FX : envoyer ce son traité dans Ableton Live.
 
-Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, sous TimoxVasio 1.3.3. Elles illustrent les trajets ; leurs anciens numéros de version ne sont pas les prérequis de SC-VST 1.2.4. Voir aussi les guides [Renoise](guide-renoise.md) et [SCMixer](guide-scmixer.md).
+Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, avec une ancienne interface de TimoxVasio. Elles illustrent les trajets ; leurs anciens numéros de version ne sont pas les prérequis de SC-VST 1.2.4. Voir aussi les guides [Renoise](guide-renoise.md) et [SCMixer](guide-scmixer.md).
 
 ## Prérequis
 
 - Windows x64 et SuperCollider 3.14.1 x64 dans `C:\Program Files\SuperCollider-3.14.1`.
-- Pour les essais 2 et 3 avec SC-VST 1.2.4 : TimoxVasio 1.3.5 minimum, API 2.0 et transport v10 ; la version publiée de référence est 1.3.12. Son moteur doit être lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
+- Pour les essais 2 et 3 : [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) recommandé (minimum 1.3.5, API 2.0 et transport v10), son moteur lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
 - Les plug-ins installés comme indiqué dans le [README](../README.md#installation-dans-renoise), puis la liste des effets actualisée dans Renoise.
 
 ## 1. Direct : traiter la piste
@@ -60,11 +60,9 @@ L'onglet **TimoxVasio** donne, sans ouvrir TimoxVasio :
 
 **Actualiser** relit l'état une fois. **Ouvrir TimoxVasio** lance l'interface de TimoxVasio.
 
-![Onglet TimoxVasio pendant l'essai 3 : moteur 1.3.3, 10 routes dont 4 demandées par SC FX, client IN on, OUT on.](images/capture-onglet-timoxvasio.png)
-
 ## En cas de problème
 
-- **IN et OUT ne proposent que « Piste »** : le moteur TimoxVasio ne répond pas, ou il est plus ancien que 1.3.3. La ligne d'état sous les sélecteurs le dit. Après avoir lancé ou mis à jour le moteur, cliquez sur **Appliquer IN/OUT**, ouvrez une liste ou cliquez sur **Actualiser** (onglet TimoxVasio) : le plug-in ne réessaie pas de lui-même.
+- **IN et OUT ne proposent que « Piste »** : le moteur TimoxVasio ne répond pas, ou il est plus ancien que 1.3.5. La ligne d'état sous les sélecteurs le dit. Après avoir lancé ou mis à jour le moteur, cliquez sur **Appliquer IN/OUT**, ouvrez une liste ou cliquez sur **Actualiser** (onglet TimoxVasio) : le plug-in ne réessaie pas de lui-même.
 - **Le voyant SC reste orange** : l'onglet **SC** affiche l'état de la compilation, l'installation de SuperCollider et le dernier message. **Signal de test 440 Hz** vérifie la chaîne SuperCollider sans toucher au preset.
 - **Comprendre ce qui s'est passé** : **Ouvrir le journal** (onglet SC) ouvre `%LOCALAPPDATA%\TimoxVasio\SC FX\logs\scfx.log`. Le plug-in et ses relais y écrivent une ligne par événement.
 - **Un ancien bloc « Process not open » reste dans le patchbay** : clic droit sur le bloc, puis **Remove this block…**.

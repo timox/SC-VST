@@ -37,12 +37,11 @@ Les deux effets nécessitent **SuperCollider 3.14.1 x64** installé dans `C:\Pro
 | Édition | Routage | Téléchargement Windows x64 |
 |---|---|---|
 | **Timox SC FX Direct** | Sur la piste de l’hôte. | [Installer Direct](https://github.com/timox/SC-VST/releases/download/v1.2.4/Timox-SC-FX-Direct-1.2.4-Setup-x64.exe) |
-| **TimoxVasio SC FX** | Version publiée de référence : [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12), à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
+| **TimoxVasio SC FX** | Utilisez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
 
-**TimoxVasio** relie les canaux des applications entre eux et à la carte son. Si vous avez déjà la version 1.3.10, conservez-la. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
+**TimoxVasio** relie les canaux des applications entre eux et à la carte son. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
 
 [**SCMixer 0.2.14**](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST. Renoise et Mixxx sont des applications tierces, non fournies avec ces projets.
-
 
 ## Installation dans Renoise
 
@@ -130,10 +129,6 @@ Les listes IN et OUT n’affichent jamais l’hôte, le relais de l’instance n
 
 Dès que l’effet est actif, la piste apparaît dans TimoxVasio comme un client nommé d’après l’hôte et la piste (« Renoise · Basse »). La ligne sous les sélecteurs, et l’onglet **TimoxVasio**, indiquent l’attente du moteur (« Waiting for TimoxVasio... »), puis le nom publié et l’état de IN et OUT. Le plug-in ne surveille rien en continu : il agit quand l’utilisateur agit. Si TimoxVasio n’est pas lancé ou redémarre, l’état l’indique ; **Appliquer IN/OUT**, l’ouverture d’une liste IN ou OUT, ou **Actualiser** (onglet TimoxVasio) relancent la connexion et reposent les routes.
 
-![Onglet TimoxVasio du plug-in : moteur 1.3.3 détecté, API 1.1, 48000 Hz, 512 échantillons ; 10 routes dont 4 demandées par SC FX ; client de la piste IN on, OUT on.](docs/images/capture-onglet-timoxvasio.png)
-
-*Capture historique du cas 4, réalisée avant le passage à l’API 2.0. En haut, le moteur détecté et son format. Au milieu, les routes déployées dans TimoxVasio : les 4 marquées [SC FX] sont celles du plug-in (copie WASAPI de Firefox vers son entrée, sa sortie vers Live) ; les autres ont été posées à la main. En bas, l'état du client de cette piste.*
-
 Le plug-in ne vérifie que l’API de TimoxVasio (`GET /api/v1/state` sur 127.0.0.1:52525) ; la vérification de l’installation revient à l’installeur. Si l’API ne répond pas, ou si le moteur est plus ancien que 1.3.5, l’état affiche une erreur ; la connexion est retentée à la prochaine action (Appliquer IN/OUT, ouverture d’une liste, Actualiser) ou à la réactivation du plug-in. Pendant ce temps, IN et OUT reviennent à la piste et l’effet SuperCollider continue. Tant que SuperCollider n’est pas démarré, la fonction est contournée : IN passe tel quel vers OUT.
 
 ![Cas 5 : OUT vers Reaper, IN depuis la sortie de Reaper ; la mesure date le signal de test au retour.](docs/images/schema-cas-5-mesurer-la-latence.png)
@@ -146,11 +141,11 @@ L’installeur `installer/timoxvasio-sc-fx.iss` (Inno Setup 6) vérifie SuperCol
 
 Les applications ASIO doivent ouvrir leurs canaux TimoxVasio. Les applications Windows en lecture partagée peuvent servir de sources de capture. Les listes proposent aussi les entrées et sorties physiques du pilote actif et les ponts WASAPI ouverts. Une destination déjà occupée signale un conflit. Le morceau conserve les sélections. Après le redémarrage d’une application capturée par son processus Windows, sélectionnez-la à nouveau.
 
-### Latence et limites observées
+### Latence
+
+Pour **TimoxVasio SC FX**, utilisez **Mesurer la latence** sur la boucle OUT → IN que vous avez configurée.
 
 À 48 kHz, **Direct** annonce 64 échantillons de latence. La mesure par impulsion a retrouvé ces 64 échantillons (1,33 ms) avec des blocs hôte de 256 et 512 échantillons.
-
-Avec le moteur TimoxVasio 1.3.2 et des blocs de 512 échantillons, les retours effectivement traités par **scsynth externe** ont pris 1 536 échantillons (32 ms). Pendant les essais, le relais a perdu par intermittence son identifiant de routage. Les câbles peuvent alors disparaître du graphe actif et l’effet passer en bypass. Cette mesure porte sur l’aller-retour SuperCollider externe, avec l’ancien relais PowerShell ; le relais natif garde `TimoxVasio.dll` chargée pour éviter cette perte. La latence du routage simple entre deux applications reste à mesurer.
 
 Si le moteur TimoxVasio redémarre pendant que Renoise est ouvert et que Renoise signale le pilote inaccessible, réinitialisez le pilote ASIO dans les préférences audio de Renoise.
 
@@ -181,7 +176,7 @@ Le workflow manuel **Installeurs Windows (manuel)** (`.github/workflows/release.
 - `timoxvasio_version` : release de TimoxVasio que l’installeur de TimoxVasio SC FX propose. Vide : dernière release publiée. Le workflow lit le SHA-256 du Setup dans le `SHA256SUMS.txt` de cette release et met à jour `TvVersion`, `TvInstaller`, `TvURL` et `TvSHA256`.
 - `draft_release` : crée aussi une release brouillon `v<version>` avec ces fichiers.
 
-Les changements de version sont enregistrés par un commit sur la branche choisie avant la compilation. La même mise à jour se fait en local avec `python scripts/set-versions.py --version 1.2.4 --timoxvasio 1.3.4 --timoxvasio-sha256 <empreinte>`. La version minimale acceptée (`TvMinimum` et `kMinimumEngine` dans `session/EngineCheck.h`) reste un choix de compatibilité, à modifier à la main.
+Les changements de version sont enregistrés par un commit sur la branche choisie avant la compilation. La même mise à jour se fait en local avec `python scripts/set-versions.py --version 1.2.4 --timoxvasio 1.3.12 --timoxvasio-sha256 <empreinte>`. La version minimale acceptée (`TvMinimum` et `kMinimumEngine` dans `session/EngineCheck.h`) reste un choix de compatibilité, à modifier à la main.
 
 ### Client TimoxVasio de chaque instance
 
