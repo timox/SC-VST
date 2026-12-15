@@ -1,5 +1,7 @@
 # SC-VST
 
+[Guide Renoise](docs/guide-renoise.md) · [Guide SCMixer](docs/guide-scmixer.md) · [Fonctions et paramètres de Direct](docs/guide-direct.md)
+
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Les deux plug-ins VST3 pour Windows x64 partagent le même éditeur. Choisissez l’édition selon le trajet du son.
 
 ### Sans TimoxVasio · ajouter un écho à une piste
@@ -35,11 +37,11 @@ Les deux effets nécessitent **SuperCollider 3.14.1 x64** installé dans `C:\Pro
 | Édition | Routage | Téléchargement Windows x64 |
 |---|---|---|
 | **Timox SC FX Direct** | Sur la piste de l’hôte. | [Installer Direct](https://github.com/timox/SC-VST/releases/download/v1.2.4/Timox-SC-FX-Direct-1.2.4-Setup-x64.exe) |
-| **TimoxVasio SC FX** | Utilisez [TimoxVasio 1.3.10](https://github.com/timox/TimoxVasio/releases/tag/v1.3.10) à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
+| **TimoxVasio SC FX** | Version publiée de référence : [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12), à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
 
 **TimoxVasio** relie les canaux des applications entre eux et à la carte son. Si vous avez déjà la version 1.3.10, conservez-la. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
 
-[**SCMixer 0.2.7**](https://github.com/timox/SCMixer/releases/tag/v0.2.7) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST.
+[**SCMixer 0.2.14**](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST. Renoise et Mixxx sont des applications tierces, non fournies avec ces projets.
 
 
 ## Installation dans Renoise

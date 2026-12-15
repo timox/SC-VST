@@ -6,12 +6,12 @@ Trois essais dans Renoise, du plus simple au plus complet :
 2. TimoxVasio SC FX : traiter le son de Firefox.
 3. TimoxVasio SC FX : envoyer ce son traité dans Ableton Live.
 
-Les captures ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, sous TimoxVasio 1.3.3.
+Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, sous TimoxVasio 1.3.3. Elles illustrent les trajets ; leurs anciens numéros de version ne sont pas les prérequis de SC-VST 1.2.4. Voir aussi les guides [Renoise](guide-renoise.md) et [SCMixer](guide-scmixer.md).
 
 ## Prérequis
 
 - Windows x64 et SuperCollider 3.14.1 x64 dans `C:\Program Files\SuperCollider-3.14.1`.
-- Pour les essais 2 et 3 : TimoxVasio 1.3.3 installé, son moteur lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
+- Pour les essais 2 et 3 avec SC-VST 1.2.4 : TimoxVasio 1.3.5 minimum, API 2.0 et transport v10 ; la version publiée de référence est 1.3.12. Son moteur doit être lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
 - Les plug-ins installés comme indiqué dans le [README](../README.md#installation-dans-renoise), puis la liste des effets actualisée dans Renoise.
 
 ## 1. Direct : traiter la piste
