@@ -18,6 +18,7 @@
 #include <condition_variable>
 #endif
 #include "state.h"
+#include "../dsp/ScDsp.h"
 #include "LanguagePreference.h"
 #include "public.sdk/source/common/pluginview.h"
 #include <commctrl.h>
@@ -101,7 +102,7 @@ class Editor final : public CPluginView {
             if (!managing) presetInfo();
             else if (const auto* selected=managed()) {
                 Preset preset;
-                if (loadLocal(selected->path,preset)) put(294,summary(preset));
+                if (selected->read(preset)) put(294,summary(preset));
             }
         } else if (top==2) scReport();
         pendingDelete.clear(); put(292,"");
@@ -156,7 +157,16 @@ class Editor final : public CPluginView {
         for (int id=270;id<=273;++id) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
     }
     // ---- Presets
-    struct Stored { std::string name; std::filesystem::path path; };
+    struct Stored {
+        std::string name;
+        std::filesystem::path path;
+        const DictionaryEffect* builtin=nullptr;
+        bool read(Preset& p) const {
+            if (!builtin) return loadLocal(path,p);
+            p=builtin->preset();
+            return true;
+        }
+    };
     std::vector<Stored> stored;
     std::vector<std::string> shownNames;
     std::string pendingDelete;
@@ -167,6 +177,8 @@ class Editor final : public CPluginView {
             Preset p;
             if (entry.path().extension()==L".scfx" && loadLocal(entry.path(),p)) stored.push_back({p.name,entry.path()});
         }
+        for (const auto& effect:scDspEffects())
+            if (!find(effect.name)) stored.push_back({effect.name,{},&effect});
     }
     const Stored* find(const std::string& name) const {
         for (const auto& s:stored) if (s.name==name) return &s;
@@ -217,7 +229,7 @@ class Editor final : public CPluginView {
         pendingDelete.clear(); put(290,tr("Supprimer"));
         const auto* s=managed();
         Preset p;
-        if (s && loadLocal(s->path,p)) {put(286,s->name); put(294,summary(p));}
+        if (s && s->read(p)) {put(286,s->name); put(294,summary(p));}
         else put(294,stored.empty()?tr("Aucun preset enregistré."):tr("Sélectionnez un preset."));
     }
     void write(const Preset& preset,bool replace=true) {
@@ -240,6 +252,9 @@ class Editor final : public CPluginView {
             std::error_code ec; std::filesystem::create_directories(library(),ec);
             ShellExecuteW(nullptr,L"open",library().c_str(),nullptr,nullptr,SW_SHOWNORMAL); return;
         }
+        if ((id==287 && scDspByName(name)) || ((id==289 || id==290) && s && s->builtin)) {
+            put(292,tr("SC-DSP : dupliquez ce preset pour le modifier.")); return;
+        }
         if (id==287) {
             if (!validName(name)) {put(292,tr("Nom invalide : 80 caractères au plus, sans < > : \" / \\ | ? *."));return;}
             capture(); ctl->preset.name=name; write(ctl->preset); list(); fillManager(name);
@@ -247,7 +262,7 @@ class Editor final : public CPluginView {
         }
         if (!s) {put(292,tr("Sélectionnez un preset dans la liste."));return;}
         Preset p;
-        if (!loadLocal(s->path,p)) {put(292,tr("Lecture impossible : ")+s->name);return;}
+        if (!s->read(p)) {put(292,tr("Lecture impossible : ")+s->name);return;}
         if (id==288) {
             std::vector<std::string> names;
             for (const auto& e:stored) names.push_back(e.name);
@@ -764,12 +779,9 @@ class Editor final : public CPluginView {
 #endif
     void list() {
         SendDlgItemMessageW(panel,201,CB_RESETCONTENT,0,0);
-        std::error_code ec;
-        for (const auto& entry:std::filesystem::directory_iterator(library(),ec)) {
-            Preset p;
-            if (entry.path().extension()==L".scfx" && loadLocal(entry.path(),p))
-                SendDlgItemMessageW(panel,201,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(p.name).c_str()));
-        }
+        scan();
+        for (const auto& item:stored)
+            SendDlgItemMessageW(panel,201,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(item.name).c_str()));
         display();
     }
     void action(int id) {
@@ -792,12 +804,18 @@ class Editor final : public CPluginView {
         if ((id==208 || id==209) && testing) {testing=false; put(302,tr("Signal de test 440 Hz"));}
         capture();
         if (id==203) {
+            if (scDspByName(ctl->preset.name)) {
+                auto message=tr("SC-DSP : dupliquez ce preset pour le modifier.");
+                put(211,message); put(293,message); return;
+            }
             if (presetPath(ctl->preset.name).empty()) {put(211,tr("Nom de preset invalide.")); put(293,tr("Nom de preset invalide."));return;}
             write(ctl->preset);
             list();
             if (top==1 && !managing) presetInfo();
         } else if (id==202) {
-            if (!loadLocal(presetPath(ctl->preset.name),ctl->preset)) {put(211,tr("Preset introuvable."));return;}
+            scan();
+            const auto* selected=find(ctl->preset.name);
+            if (!selected || !selected->read(ctl->preset)) {put(211,tr("Preset introuvable."));return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
             ctl->performEdit(kWet,ctl->preset.wet); ctl->endEdit(kWet);
 #if SCFX_EMBEDDED_SC

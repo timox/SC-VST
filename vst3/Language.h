@@ -4,6 +4,7 @@
 namespace timox::scfx {
 struct UiTranslation { std::string_view fr, en; };
 inline constexpr UiTranslation uiTranslations[]={
+    {"SC-DSP : dupliquez ce preset pour le modifier.","SC-DSP: duplicate this preset to edit it."},
     {"aucun","none"},
     {"Lancer SC au chargement : ","Start SC on load: "},
     {"\r\nNotes d’écoute :\r\n","\r\nListening notes:\r\n"},
