@@ -6,7 +6,7 @@ Trois essais dans Renoise, du plus simple au plus complet :
 2. TimoxVasio SC FX : traiter le son de Firefox.
 3. TimoxVasio SC FX : envoyer ce son traité dans Ableton Live.
 
-Les captures ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, avec une ancienne interface de TimoxVasio.
+Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox et une carte SSL, avec une ancienne interface de TimoxVasio. Elles illustrent les trajets ; leurs anciens numéros de version ne sont pas les prérequis de SC-VST 1.2.4. Voir aussi les guides [Renoise](guide-renoise.md) et [SCMixer](guide-scmixer.md).
 
 ## Prérequis
 

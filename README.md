@@ -1,5 +1,7 @@
 # SC-VST
 
+[Guide Renoise](docs/guide-renoise.md) · [Guide SCMixer](docs/guide-scmixer.md) · [Fonctions et paramètres de Direct](docs/guide-direct.md)
+
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Les deux plug-ins VST3 pour Windows x64 partagent le même éditeur. Choisissez l’édition selon le trajet du son.
 
 ### Sans TimoxVasio · ajouter un écho à une piste
@@ -39,7 +41,7 @@ Les deux effets nécessitent **SuperCollider 3.14.1 x64** installé dans `C:\Pro
 
 **TimoxVasio** relie les canaux des applications entre eux et à la carte son. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
 
-[**SCMixer 0.2.14**](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST.
+[**SCMixer 0.2.14**](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST. Renoise et Mixxx sont des applications tierces, non fournies avec ces projets.
 
 ## Installation dans Renoise
 
