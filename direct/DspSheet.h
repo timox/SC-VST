@@ -1,5 +1,6 @@
 #pragma once
 #include "MacroRanges.h"
+#include "../dsp/ScDsp.h"
 #include <map>
 #include <cstdlib>
 #include <vector>
@@ -57,9 +58,20 @@ inline std::string dspSheet(const std::string& code,MacroNames* units=nullptr,st
     for (const auto& name:names) if (!name.empty()) out<<name<<tr("   ·   réglable dans le VST\r\n");
     if (names[0].empty()) out<<tr("Aucun argument de contrôle déclaré.\r\n");
     std::map<std::string,std::vector<std::string>> dependencies;
-    for (const auto& name:names) if (!name.empty()) {
+    const auto* effect=scDspByCode(code);
+    if (effect) out<<effect->notes<<"\r\n";
+    for (size_t i=0;i<names.size();++i) {
+        const auto& name=names[i];
+        if (name.empty()) continue;
         dependencies[name]={name};
-        if (rows) rows->push_back({"Fonction",name,name,"Réglable","Argument exposé à l’hôte.",{}, {name}});
+        std::string note="Argument exposé à l’hôte.";
+        if (effect && i<effect->controls.size()) {
+            const auto& c=effect->controls[i];
+            if (units) (*units)[i]=c.unit;
+            note=c.help+" / "+effect->notes;
+            out<<name<<"   "<<c.help<<"\r\n";
+        }
+        if (rows) rows->push_back({"Fonction",name,name,"Réglable",note,{}, {name}});
     }
     auto controlsFor=[&](const std::string& expression) {
         std::vector<std::string> result;

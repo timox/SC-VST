@@ -4,6 +4,16 @@
 
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Les deux plug-ins VST3 pour Windows x64 partagent le même éditeur. Choisissez l’édition selon le trajet du son.
 
+## SC-DSP · dictionnaire partagé (branche de développement)
+
+Les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) sont embarqués et utilisables hors connexion. Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). Le [catalogue](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json) indique les sources originales et les licences. Les adaptations sont sous GPLv3.
+
+Dans **Presets**, sélectionnez **SC-DSP - Sleet DC**, cliquez sur **Charger** puis sur **Start SC** ou **Évaluer le code** si le moteur tourne déjà. Ouvrez **Fiche DSP** pour consulter les arguments et leurs bornes. La fiche reconnaît la formule d’origine. Après modification du code, elle revient à l’analyse du texte courant. Utilisez **Gérer → Dupliquer** pour enregistrer une copie personnelle. Direct et TimoxVasio SC FX partagent les mêmes effets. La session mémorise le code, les notes et les valeurs des macros.
+
+Les presets intégrés sont générés depuis le catalogue avec `python3 sync.py --vst ../SC-VST` dans SC-DSP. Recompilez les deux éditions après synchronisation.
+
+**Niveau d’écoute** — Commencez à faible volume. Les filtres GFX conservent leurs gains initiaux de +3 ou +6 dB, avec une borne basse de −120 dB au lieu de −∞. Le RQ initial des filtres résonants est de 0,1. Surveillez les crêtes et gardez la fréquence de coupure sous la moitié de la fréquence d’échantillonnage.
+
 ### Sans TimoxVasio · ajouter un écho à une piste
 
 Insérez **Timox SC FX Direct** dans Renoise. L’effet reçoit la guitare enregistrée sur la piste et renvoie le son traité à cette même piste.
