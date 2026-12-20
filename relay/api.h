@@ -5,6 +5,7 @@
 #include "../third_party/httplib/httplib.h"
 #include "routing.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -175,7 +176,7 @@ private:
             if (!reconnect_) { dirty_ = false; changed_.wait(lock, [this] { return stopping_ || dirty_ || reconnect_; }); }
         }
     }
-    // Command replies: a refused publication is kept for the log and the status.
+    // Legacy command replies: a refused publication is kept for the log and the status.
     void drain(httplib::ws::WebSocketClient& ws) {
         std::string message;
         while (ws.read(message) != httplib::ws::Fail) {
@@ -191,7 +192,9 @@ private:
     }
     // Publish pending reports, then wait for a change, a stop or the end of the link.
     void serve(httplib::ws::WebSocketClient& ws) {
+        const bool oneWay = api_.state().value("routingPublishNoReply",false);
         std::map<std::string, json> sent;
+        std::map<std::string, std::string> failures;
         while (true) {
             std::map<std::string, json> pending;
             {
@@ -206,14 +209,41 @@ private:
                 json payload = report;
                 payload["clientId"] = id;
                 payload["revision"] = ++revision_;
-                if (!ws.send(json{{"id", requestId()}, {"command", "client.routing.publish"}, {"payload", payload}}.dump()))
-                    throw std::runtime_error("TimoxVasio WebSocket send failed.");   // sent, not awaited
+                json message{{"command","client.routing.publish"},{"payload",payload}};
+                if (!oneWay) message["id"] = requestId();
+                if (!ws.send(message.dump())) throw std::runtime_error("TimoxVasio WebSocket send failed.");
+                // The relay publishes names. It never waits for the host to start audio.
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 sent[id] = report;
-                ++accepted_;
+                // The socket owns all names, even if the HTTP verification fails.
+                try {
+                    const auto snapshot = api_.state();
+                    const auto matches = [&](const json& item) {
+                        for (auto key : {"clientId","processId","processStart","revision"})
+                            if (!item.contains(key) || item.at(key) != payload.at(key)) return false;
+                        return true;
+                    };
+                    const auto& reports = snapshot.at("clientRoutings");
+                    if (std::any_of(reports.begin(), reports.end(), matches)) {
+                        failures.erase(id);
+                        ++accepted_;
+                    } else {
+                        failures[id] = "TimoxVasio publication not confirmed: " + id;
+                        if (snapshot.contains("clientRoutingErrors"))
+                            for (const auto& item : snapshot.at("clientRoutingErrors"))
+                                if (matches(item)) failures[id] = item.at("error").dump();
+                    }
+                } catch (const std::exception& e) {
+                    failures[id] = id + ": " + e.what();
+                }
             }
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (!dirty_ && !synced_) { synced_ = true; error_.clear(); published_.notify_all(); }
+                if (!dirty_ && !reconnect_ && !linkEnded_) {
+                    synced_ = failures.empty();
+                    error_ = synced_ ? "" : failures.begin()->second;
+                    published_.notify_all();
+                }
             }
         }
     }

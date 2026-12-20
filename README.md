@@ -217,7 +217,9 @@ presets, les notes et les pages SuperCollider conservent leur texte d’origine.
 
 ## Dépendance client TimoxVasio
 
-Le transport audio vient du [SDK client TimoxVasio](https://github.com/timox/TimoxVasio/tree/main/sdk/client), épinglé à un commit dans `CMakeLists.txt` et lié via `TimoxVasio::Client`. Le relais reste ici : il gère les sessions, les choix IN/OUT et les noms de pistes du VST. Aucune copie du transport n’est maintenue dans SC-VST.
+Le relais publie les noms une fois par modification. Avec un moteur qui annonce `routingPublishNoReply`, il omet l’identifiant de commande. Il contrôle ensuite dans l’état HTTP l’identifiant du client, le PID, la date de création et la révision. Cette confirmation des noms ne dépend ni de l’ouverture des buffers ni de l’activité audio.
+
+Le transport audio vient du [SDK client TimoxVasio 1.3.0](https://github.com/timox/TimoxVasio/tree/main/sdk/client), épinglé à un commit dans `CMakeLists.txt` et lié via `TimoxVasio::Client`. Le relais reste ici : il gère les sessions, les choix IN/OUT et les noms de pistes du VST. Aucune copie du transport n’est maintenue dans SC-VST.
 
 Pour compiler sans téléchargement avec le dépôt voisin, ajouter `-DFETCHCONTENT_SOURCE_DIR_TIMOXVASIO=C:/Users/timo/Documents/GitHub/TimoxVasio` à la configuration CMake (adapter le chemin). Le SDK exige Windows, C++17 et un moteur compatible API 2.0 / transport v10.
 

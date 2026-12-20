@@ -49,7 +49,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(timoxvasio
     GIT_REPOSITORY https://github.com/timox/TimoxVasio.git
-    GIT_TAG cd871d3c3c0b92a2797d1d8f74adb89c5f0ac9ba
+    GIT_TAG 0ab2c6354c5672be4788a3e2ad45653c29d5a7e9
     SOURCE_SUBDIR sdk/client)
 FetchContent_MakeAvailable(timoxvasio)
 
