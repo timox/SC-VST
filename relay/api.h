@@ -5,6 +5,7 @@
 #include "../third_party/httplib/httplib.h"
 #include "routing.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -175,7 +176,7 @@ private:
             if (!reconnect_) { dirty_ = false; changed_.wait(lock, [this] { return stopping_ || dirty_ || reconnect_; }); }
         }
     }
-    // Command replies: a refused publication is kept for the log and the status.
+    // Legacy command replies: a refused publication is kept for the log and the status.
     void drain(httplib::ws::WebSocketClient& ws) {
         std::string message;
         while (ws.read(message) != httplib::ws::Fail) {
@@ -191,6 +192,7 @@ private:
     }
     // Publish pending reports, then wait for a change, a stop or the end of the link.
     void serve(httplib::ws::WebSocketClient& ws) {
+        const bool oneWay = api_.state().value("routingPublishNoReply",false);
         std::map<std::string, json> sent;
         while (true) {
             std::map<std::string, json> pending;
@@ -202,18 +204,40 @@ private:
                 for (const auto& [id, report] : desired_) if (sent[id] != report) pending[id] = report;
                 dirty_ = false;
             }
+            std::string failure;
             for (const auto& [id, report] : pending) {
                 json payload = report;
                 payload["clientId"] = id;
                 payload["revision"] = ++revision_;
-                if (!ws.send(json{{"id", requestId()}, {"command", "client.routing.publish"}, {"payload", payload}}.dump()))
-                    throw std::runtime_error("TimoxVasio WebSocket send failed.");   // sent, not awaited
-                sent[id] = report;
-                ++accepted_;
+                json message{{"command","client.routing.publish"},{"payload",payload}};
+                if (!oneWay) message["id"] = requestId();
+                if (!ws.send(message.dump())) throw std::runtime_error("TimoxVasio WebSocket send failed.");
+                // The relay publishes names. It never waits for the host to start audio.
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                const auto snapshot = api_.state();
+                const auto matches = [&](const json& item) {
+                    for (auto key : {"clientId","processId","processStart","revision"})
+                        if (!item.contains(key) || item.at(key) != payload.at(key)) return false;
+                    return true;
+                };
+                const auto& reports = snapshot.at("clientRoutings");
+                if (std::any_of(reports.begin(), reports.end(), matches)) {
+                    sent[id] = report;
+                    ++accepted_;
+                } else {
+                    failure = "TimoxVasio publication not confirmed: " + id;
+                    if (snapshot.contains("clientRoutingErrors"))
+                        for (const auto& item : snapshot.at("clientRoutingErrors"))
+                            if (matches(item)) failure = item.at("error").dump();
+                }
             }
             {
                 std::lock_guard<std::mutex> lock(mutex_);
-                if (!dirty_ && !synced_) { synced_ = true; error_.clear(); published_.notify_all(); }
+                if (!dirty_ && !reconnect_ && !linkEnded_) {
+                    error_ = failure;
+                    synced_ = failure.empty();
+                    published_.notify_all();
+                }
             }
         }
     }

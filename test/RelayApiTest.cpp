@@ -16,6 +16,7 @@ struct FakeEngine {
     std::map<std::string, std::pair<int, json>> published;   // clientId -> (connection, payload)
     std::set<std::string> protocols;
     std::set<std::string> eventQueries;   // ?events= value of each WebSocket connection, "<absent>" without it
+    std::atomic<bool> modern{true}, stale{false};
     std::atomic<int> nextConnection{1}, kick{0};
     std::thread thread;
     int port = 0;
@@ -23,6 +24,10 @@ struct FakeEngine {
     FakeEngine() {
         server.Get("/api/v1/state", [this](const httplib::Request&, httplib::Response& res) {
             std::lock_guard<std::mutex> g(lock);
+            state["routingPublishNoReply"] = modern.load();
+            state["clientRoutings"] = json::array();
+            for (const auto& entry : published) state["clientRoutings"].push_back(entry.second.second);
+            if (stale && !published.empty()) state["clientRoutings"][0]["processStart"] = "old";
             res.set_content(state.dump(), "application/json");
         });
         server.set_pre_request_handler([this](const httplib::Request& req, httplib::Response& res) {
@@ -48,7 +53,7 @@ struct FakeEngine {
                 if (r == httplib::ws::Fail) break;
                 if (r != httplib::ws::Text) continue;
                 const auto request = json::parse(message);
-                const auto id = request["id"];
+                const auto id = request.value("id",std::string{});
                 json reply{{"id", id}, {"success", true}, {"result", {{"accepted", true}}}};
                 std::lock_guard<std::mutex> g(lock);
                 if (request["command"] == "configuration.apply") {
@@ -56,12 +61,14 @@ struct FakeEngine {
                         reply = {{"id", id}, {"success", false}, {"error", {{"code", "CONFIGURATION_CONFLICT"}, {"message", "stale"}}}};
                     else { state["configurationRevision"] = state["configurationRevision"].get<int>() + 1; state["configuredRoutes"] = request["payload"]["routes"]; }
                 } else if (request["command"] == "client.routing.publish") {
+                    CHECK(request.contains("id") != modern.load());
                     const auto& p = request["payload"];
                     const auto clientId = p["clientId"].get<std::string>();
                     auto found = published.find(clientId);
                     if (found != published.end() && found->second.first == connection && found->second.second["revision"] >= p["revision"])
                         reply = {{"id", id}, {"success", false}, {"error", {{"code", "STALE_CLIENT_ROUTING"}, {"message", "Routing revision must increase"}}}};
                     else published[clientId] = {connection, p};
+                    if (modern) continue;
                 } else {
                     reply = {{"id", id}, {"success", false}, {"error", {{"code", "UNKNOWN"}, {"message", "?"}}}};
                 }
@@ -89,7 +96,7 @@ struct FakeEngine {
 };
 
 static json report(const std::string& name) {
-    return {{"processId", 4242}, {"processName", "scfx-relay.exe"},
+    return {{"processId", 4242}, {"processStart","111"}, {"processName", "scfx-relay.exe"},
             {"sources", json::array({{{"id", "in"}, {"name", name}, {"inputChannels", {1, 2}}, {"gain", 1}, {"mute", false}}})},
             {"outputs", json::array({{{"id", "out"}, {"name", name}, {"outputChannels", {1, 2}}, {"gain", 1}}})},
             {"routes", json::array()}};
@@ -110,7 +117,7 @@ int main() {
     {
         Publisher publisher(api);
         publisher.set("scfx.a", report("Renoise · Basse"));
-        CHECK(publisher.waitPublished(std::chrono::seconds(5)));      // sent; the engine applies it on its own
+        CHECK(publisher.waitPublished(std::chrono::seconds(5)));      // confirmed over HTTP
         CHECK(engine.eventually([&] { return !engine.names("scfx.a").is_null(); }));
         auto names = engine.names("scfx.a");
         CHECK(names["sources"][0]["name"] == "Renoise · Basse" && names["clientId"] == "scfx.a" && names["revision"] == 1);
@@ -146,6 +153,22 @@ int main() {
     }
     // Relay exit closes the connection: every name disappears.
     CHECK(engine.eventually([&] { return engine.names("scfx.a").is_null(); }));
+    engine.modern = false;
+    {
+        Publisher legacy(api);
+        legacy.set("legacy", report("Legacy"));
+        CHECK(legacy.waitPublished(std::chrono::seconds(3)));
+        CHECK(legacy.accepted()==1);
+    }
+    CHECK(engine.eventually([&] { return engine.names("legacy").is_null(); }));
+    engine.modern = true;
+    engine.stale = true;
+    {
+        Publisher reused(api);
+        reused.set("reused", report("Reused"));
+        CHECK(engine.eventually([&] {return !reused.error().empty();}));
+        CHECK(reused.accepted()==0);
+    }
     // Commands and publications subscribe to no event.
     CHECK(engine.eventQueries == std::set<std::string>{""});
 
