@@ -16,7 +16,7 @@ struct FakeEngine {
     std::map<std::string, std::pair<int, json>> published;   // clientId -> (connection, payload)
     std::set<std::string> protocols;
     std::set<std::string> eventQueries;   // ?events= value of each WebSocket connection, "<absent>" without it
-    std::atomic<bool> modern{true}, stale{false};
+    std::atomic<bool> modern{true}, stale{false}, failState{false};
     std::atomic<int> nextConnection{1}, kick{0};
     std::thread thread;
     int port = 0;
@@ -24,6 +24,7 @@ struct FakeEngine {
     FakeEngine() {
         server.Get("/api/v1/state", [this](const httplib::Request&, httplib::Response& res) {
             std::lock_guard<std::mutex> g(lock);
+            if (failState) { res.status = 503; return; }
             state["routingPublishNoReply"] = modern.load();
             state["clientRoutings"] = json::array();
             for (const auto& entry : published) state["clientRoutings"].push_back(entry.second.second);
@@ -162,6 +163,20 @@ int main() {
     }
     CHECK(engine.eventually([&] { return engine.names("legacy").is_null(); }));
     engine.modern = true;
+    {
+        Publisher live(api);
+        live.set("host", report("Host"));
+        CHECK(live.waitPublished(std::chrono::seconds(3)));
+        const auto connection = engine.nextConnection.load();
+        engine.failState = true;
+        live.set("other", report("Other"));
+        CHECK(engine.eventually([&] { return live.error().find("503") != std::string::npos; }));
+        engine.failState = false;
+        live.set("other", report("Updated"));
+        CHECK(live.waitPublished(std::chrono::seconds(3)));
+        CHECK(engine.nextConnection == connection && live.accepted() == 2);
+        CHECK(!engine.names("host").is_null());
+    }
     engine.stale = true;
     {
         Publisher reused(api);
