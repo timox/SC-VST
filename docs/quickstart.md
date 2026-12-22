@@ -12,7 +12,7 @@ Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox
 
 - Windows x64 et SuperCollider 3.14.1 x64 dans `C:\Program Files\SuperCollider-3.14.1`.
 - Pour les essais 2 et 3 : [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4), dernière version publique (minimum 1.3.5, API 2.0 et transport v10), son moteur lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
-- Les plug-ins installés comme indiqué dans le [README](../README.md#installation-dans-renoise), puis la liste des effets actualisée dans Renoise.
+- Les plug-ins installés comme indiqué dans la [page d’installation](utilisation.md#installation-dans-renoise), puis la liste des effets actualisée dans Renoise.
 
 ## 1. Direct : traiter la piste
 
@@ -67,4 +67,4 @@ L'onglet **TimoxVasio** donne, sans ouvrir TimoxVasio :
 - **Comprendre ce qui s'est passé** : **Ouvrir le journal** (onglet SC) ouvre `%LOCALAPPDATA%\TimoxVasio\SC FX\logs\scfx.log`. Le plug-in et ses relais y écrivent une ligne par événement.
 - **Un ancien bloc « Process not open » reste dans le patchbay** : clic droit sur le bloc, puis **Remove this block…**.
 
-Pour aller plus loin : les cinq cas d'usage IN/OUT et le fonctionnement du relais dans le [README](../README.md#timoxvasio-sc-fx--in-et-out), et l'écriture des fonctions dans le [guide de Direct](guide-direct.md).
+Pour aller plus loin : les cinq cas d'usage IN/OUT et le fonctionnement du relais dans la [page d’utilisation](utilisation.md#timoxvasio-sc-fx--in-et-out), et l'écriture des fonctions dans le [guide de Direct](guide-direct.md).
