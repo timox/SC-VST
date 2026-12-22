@@ -6,9 +6,9 @@
 
 ## À quoi ça sert
 
-- **Mettre son propre écho sur une guitare.** Vous écrivez la formule SuperCollider et l’entendez sur la piste, dans Renoise ou Ableton Live.
-- **Partir d’un effet existant.** Un preset d’écrêtage ou de désaccord devient le vôtre en changeant une ligne.
-- **Traiter le son du navigateur.** Firefox passe dans l’écho, et le résultat s’enregistre dans Ableton Live.
+- **Mettre son propre écho sur une guitare** : une formule SuperCollider remplace l’effet de la piste, dans Renoise ou Ableton Live.
+- **Partir d’un effet existant** : les presets d’écrêtage ou de désaccord s’ouvrent avec leur code, modifiable pendant la lecture.
+- **Traiter le son du navigateur** : Firefox entre dans l’effet, et le résultat ressort dans Ableton Live.
 
 ## Deux éditions, deux trajets
 
