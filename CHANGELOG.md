@@ -2,6 +2,14 @@
 
 ## Non publié
 
+- Dix effets [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3) intégrés aux presets des deux éditions, avec les fiches de leurs paramètres.
+- SDK client TimoxVasio 1.3.0. Le relais vérifie les noms publiés par identifiant, PID, date de création et révision, sans dépendre de l’activité audio. Un échec de cette vérification ne coupe plus la connexion.
+- L’installeur de TimoxVasio SC FX propose TimoxVasio 1.4.5 si le prérequis manque.
+
+## [1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4)
+
+- Le relais utilise le SDK client TimoxVasio épinglé, l’API 2.0 et le transport audio v10. TimoxVasio 1.3.5 ou plus récent est requis pour le routage.
+- L’installeur de TimoxVasio SC FX propose TimoxVasio 1.3.5 si le prérequis manque.
 - CI : workflow GitHub Actions manuel **Installeurs Windows (manuel)**. Il fixe la version de SC-VST et la release TimoxVasio proposée par l’installeur (SHA-256 lu dans le `SHA256SUMS.txt` de TimoxVasio, `scripts/set-versions.py`), compile SuperCollider 3.14.1, le SDK VST3 et les deux plug-ins, passe les tests et produit les ZIP, les installeurs et `SHA256SUMS.txt`, avec release brouillon en option.
 - Les ZIP ne sont plus versionnés dans `dist/` : ils sont joints aux releases.
 

@@ -33,6 +33,6 @@ Prérequis : un hôte SCMixer opérationnel, une source réelle et les plug-ins 
 
 Si l’éditeur ne s’ouvre pas, vérifiez le message d’erreur et l’état de l’instance avant de réinsérer. Si l’effet reste muet, contrôlez d’abord le signal avant l’insert, puis la compilation SuperCollider et le trajet IN/OUT. Ne multipliez pas les connexions vers la même sortie pour essayer de résoudre le silence.
 
-La [galerie SCMixer](https://github.com/timox/SCMixer/blob/docs/scmixer-0.2.14/docs/captures.md) montre le catalogue, les paramètres et l’éditeur natif du **plug-in tiers** déjà présent dans la session. Ces images ne sont pas une preuve d’exécution d’un SC-VST dans cet hôte.
+La [galerie SCMixer](https://github.com/timox/SCMixer/blob/main/docs/captures.md) montre le catalogue, les paramètres et l’éditeur natif du **plug-in tiers** déjà présent dans la session. Ces images ne sont pas une preuve d’exécution d’un SC-VST dans cet hôte.
 
-[Renoise](guide-renoise.md) · [Démarrage SCMixer](https://github.com/timox/SCMixer/blob/docs/scmixer-0.2.14/docs/guide-demarrage.md)
+[Renoise](guide-renoise.md) · [Démarrage SCMixer](https://github.com/timox/SCMixer/blob/main/docs/guide-demarrage.md)
