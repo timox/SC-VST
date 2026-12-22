@@ -47,11 +47,11 @@ Les deux effets nécessitent **SuperCollider 3.14.1 x64** installé dans `C:\Pro
 | Édition | Routage | Téléchargement Windows x64 |
 |---|---|---|
 | **Timox SC FX Direct** | Sur la piste de l’hôte. | [Installer Direct](https://github.com/timox/SC-VST/releases/download/v1.2.4/Timox-SC-FX-Direct-1.2.4-Setup-x64.exe) |
-| **TimoxVasio SC FX** | Utilisez [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
+| **TimoxVasio SC FX** | Utilisez [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4) à la fréquence du projet. Le routage exige au minimum la version 1.3.5 avec l’API 2.0 et le transport v10. | [Installer TimoxVasio SC FX](https://github.com/timox/SC-VST/releases/download/v1.2.4/TimoxVasio-SC-FX-1.2.4-Setup-x64.exe) |
 
-**TimoxVasio** relie les canaux des applications entre eux et à la carte son. L’installateur SC FX propose la 1.3.5 lorsque le prérequis manque.
+**TimoxVasio** relie les canaux des applications entre eux et à la carte son. L’installateur SC FX 1.2.4 propose la 1.3.5 lorsque le prérequis manque. Pour partir de la version publique actuelle, installez d’abord TimoxVasio 1.16.4.
 
-[**SCMixer 0.2.14**](https://github.com/timox/SCMixer/releases/tag/v0.2.14) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST. Renoise et Mixxx sont des applications tierces, non fournies avec ces projets.
+[**SCMixer 0.2.28**](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows) est une console facultative pour mixer et traiter plusieurs sources routées par TimoxVasio. Elle requiert TimoxVasio 1.3.5 minimum avec l’API 2.0 et Node.js 22 ou supérieur. Son SuperCollider embarqué ne remplace pas l’installation requise par SC-VST. Renoise et Mixxx sont des applications tierces, non fournies avec ces projets.
 
 ## Installation dans Renoise
 

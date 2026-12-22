@@ -11,7 +11,7 @@ Les captures historiques ont été faites avec Renoise, Ableton Live 12, Firefox
 ## Prérequis
 
 - Windows x64 et SuperCollider 3.14.1 x64 dans `C:\Program Files\SuperCollider-3.14.1`.
-- Pour les essais 2 et 3 : [TimoxVasio 1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12) recommandé (minimum 1.3.5, API 2.0 et transport v10), son moteur lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
+- Pour les essais 2 et 3 : [TimoxVasio 1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4), dernière version publique (minimum 1.3.5, API 2.0 et transport v10), son moteur lancé à la fréquence du projet. Renoise et Live doivent utiliser le pilote ASIO **TimoxVasio**.
 - Les plug-ins installés comme indiqué dans le [README](../README.md#installation-dans-renoise), puis la liste des effets actualisée dans Renoise.
 
 ## 1. Direct : traiter la piste

@@ -15,7 +15,7 @@ L’acquisition d’origine est un JPEG de 994 × 796 pixels, conservé localeme
 | **Timox SC FX Direct** | Son de la piste → fonction SuperCollider → même piste. TimoxVasio n’est pas requis pour cet effet. |
 | **TimoxVasio SC FX** | La source IN et la destination OUT peuvent être la piste ou des ports TimoxVasio. Cette édition sert aussi au routage entre applications. |
 
-Les deux éditions nécessitent SuperCollider 3.14.1 x64 installé séparément. Le SuperCollider embarqué dans SCMixer ne remplace pas ce prérequis. Pour le routage externe de la 1.2.4, il faut TimoxVasio ≥ 1.3.5, API 2.0 et transport v10. La version publiée de référence est [1.3.12](https://github.com/timox/TimoxVasio/releases/tag/v1.3.12).
+Les deux éditions nécessitent SuperCollider 3.14.1 x64 installé séparément. Le SuperCollider embarqué dans SCMixer ne remplace pas ce prérequis. Pour le routage externe de la 1.2.4, il faut TimoxVasio ≥ 1.3.5, API 2.0 et transport v10. La dernière version publique est la [1.16.4](https://github.com/timox/TimoxVasio/releases/tag/v1.16.4).
 
 ```mermaid
 flowchart LR
