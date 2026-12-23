@@ -4,11 +4,6 @@
 
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Il existe en deux plug-ins VST3 pour Windows x64, qui partagent le même éditeur.
 
-## Cas d’usage
-
-- **Mettre son propre écho sur une guitare** : une formule SuperCollider remplace l’effet de la piste, dans Renoise ou Ableton Live.
-- **Partir d’un effet existant** : les presets d’écrêtage ou de désaccord s’ouvrent avec leur code, modifiable pendant la lecture.
-- **Traiter le son du navigateur** : Firefox entre dans l’effet, et le résultat ressort dans Ableton Live.
 
 ## Versions compatibles
 
