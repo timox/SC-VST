@@ -1,4 +1,4 @@
-"""Set the SC-VST version (and the reminder in the release form) and the TimoxVasio release offered by the TimoxVasio SC FX installer.
+"""Set the SC-VST version and the TimoxVasio release offered by the TimoxVasio SC FX installer.
 
 Usage:
   python scripts/set-versions.py [--version X.Y.Z] [--timoxvasio VERSION --timoxvasio-sha256 HASH]
@@ -44,8 +44,6 @@ if args.version:
     edit("CMakeLists.txt", [(r"^(project\(TimoxScFx VERSION )[\d.]+", rf"\g<1>{v}")])
     edit("installer/direct.iss", [(r'^(#define Version ")[^"]*(")', rf"\g<1>{v}\g<2>")])
     edit("installer/timoxvasio-sc-fx.iss", [(r'^(  #define Version ")[^"]*(")', rf"\g<1>{v}\g<2>")])
-    # Reminder shown in the "Installeurs Windows (manuel)" form.
-    edit(".github/workflows/release.yml", [(r"(Dernière version construite : )\d+\.\d+\.\d+", rf"\g<1>{v}")])
     print(f"SC-VST {v}")
 if args.timoxvasio:
     tv, sha = args.timoxvasio, args.timoxvasio_sha256.lower()

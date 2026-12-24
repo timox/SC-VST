@@ -3,7 +3,8 @@ name: Installeurs Windows (manuel)
 # Lancement manuel : onglet Actions > « Installeurs Windows (manuel) » > Run workflow.
 # Fixe la version de SC-VST et la release TimoxVasio proposée par l'installeur de TimoxVasio SC FX,
 # compile et teste les deux plug-ins (.github/actions/plugins), puis produit les ZIP et les Setup.
-# Le champ version rappelle la dernière version construite : scripts/set-versions.py le tient à jour.
+# Le champ version rappelle la dernière version construite. Ce rappel se met à jour par une PR après chaque release :
+# GITHUB_TOKEN ne peut pas pousser une modification de fichier de workflow.
 
 on:
   workflow_dispatch:

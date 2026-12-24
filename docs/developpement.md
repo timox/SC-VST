@@ -34,7 +34,7 @@ Les étapes de compilation et de test sont dans l’action locale `.github/actio
 
 Le workflow manuel **Installeurs Windows (manuel)** (`.github/workflows/release.yml`) refait ces étapes sur un runner Windows, puis produit les deux ZIP, les deux installeurs et `SHA256SUMS.txt`. Lancez-le depuis l’onglet **Actions** avec **Run workflow** :
 
-- `version` : nouvelle version de SC-VST (`X.Y.Z`), écrite dans `CMakeLists.txt` et les deux `.iss`. Vide : version actuelle. Refusé si le tag existe déjà. La description du champ rappelle la dernière version construite, mise à jour par `scripts/set-versions.py` dans le commit de version.
+- `version` : nouvelle version de SC-VST (`X.Y.Z`), écrite dans `CMakeLists.txt` et les deux `.iss`. Vide : version actuelle. Refusé si le tag existe déjà. La description du champ rappelle la dernière version construite. Elle se met à jour par une PR après chaque release, car le `GITHUB_TOKEN` du workflow n’a pas le droit de modifier un fichier de workflow.
 - `timoxvasio_version` : release de TimoxVasio que l’installeur de TimoxVasio SC FX propose. Vide : dernière release publiée. Le workflow lit le SHA-256 du Setup dans le `SHA256SUMS.txt` de cette release et met à jour `TvVersion`, `TvInstaller`, `TvURL` et `TvSHA256`.
 - `draft_release` : crée aussi une release brouillon `v<version>` avec ces fichiers.
 
