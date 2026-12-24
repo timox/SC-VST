@@ -5,7 +5,7 @@
 ; official installers, after verifying the SHA-256 of each file.
 #define Product "TimoxVasio SC FX"
 #ifndef Version
-  #define Version "1.2.5"
+  #define Version "1.2.6"
 #endif
 #define Bundle Product + ".vst3"
 #ifndef Payload
@@ -62,10 +62,10 @@ const
   ScInstaller = 'SuperCollider-3.14.1_Release-x64-VS-426edf6.exe';
   ScURL = 'https://github.com/supercollider/supercollider/releases/download/Version-3.14.1/';
   ScSHA256 = 'ebb27352978539ad5d0e8bb6707cee10c3c59abcd9acb0c2b2d6221081396f30';
-  TvVersion = '1.4.5';
-  TvInstaller = 'TimoxVasio-1.4.5-Setup.exe';
-  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.4.5/';
-  TvSHA256 = '1b310a3305415b259d5d38ef3bfb32d1c51c3bed79e1abd16282712f42e3c8c0';
+  TvVersion = '1.16.4';
+  TvInstaller = 'TimoxVasio-1.16.4-Setup.exe';
+  TvURL = 'https://github.com/timox/TimoxVasio/releases/download/v1.16.4/';
+  TvSHA256 = '6eb78e1845839272d7629bbd58cca147407cc2036056de4a1e2381b4c16670c7';
   TvMinimum = '1.3.5';
   TvDriverKey = 'CLSID\{A4D39126-78CB-4D89-9E0A-54494D4F5856}\InprocServer32';
   UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall';
