@@ -5,6 +5,8 @@
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Il existe en deux plug-ins VST3 pour Windows x64, qui partagent le même éditeur.
 
 
+La version publique est la **1.2.4**. La branche de développement 1.2.7 inclut les 41 préréglages de [SC-DSP 1.4.1](https://timox.github.io/sc-dsp/), dont cinq égaliseurs Mix 3. Ces préréglages sont absents des installateurs 1.2.4.
+
 ## Versions compatibles
 
 **Timox SC FX Direct** traite la piste sur laquelle il est inséré.
@@ -22,7 +24,7 @@
 
 Les deux éditions nécessitent **SuperCollider 3.14.1 x64**, que les installeurs proposent d’ajouter. Celui de SCMixer ne le remplace pas. [Installation](docs/utilisation.md) · [Release 1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4) · [Changelog](CHANGELOG.md)
 
-[TimoxVasio](https://github.com/timox/TimoxVasio) relie les logiciels entre eux et à la carte son. [SCMixer 0.2.28](https://github.com/timox/SCMixer/releases/tag/v0.2.28-windows) est une console facultative pour mixer plusieurs sources.
+[TimoxVasio](https://github.com/timox/TimoxVasio) relie les logiciels entre eux et à la carte son. [SCMixer 0.2.44](https://github.com/timox/SCMixer/releases/tag/v0.2.44-windows-linux) est une console facultative pour mixer plusieurs sources.
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 

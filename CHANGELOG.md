@@ -1,11 +1,11 @@
 # Changelog
 
-## Non publié
+## 1.2.7 · non publié
 
 - CI : **Tests portables (Linux)** (dix tests) et **Plug-ins Windows (compilation et tests)** contrôlent chaque PR et `main`. Les deux se lancent aussi à la main. Le formulaire **Installeurs Windows (manuel)** rappelle la dernière version construite.
 - Les 41 effets de [SC-DSP 1.4.1](https://github.com/timox/SC-DSP/tree/b84defb88763aaeb477c13e8011ffcda027d2548) sont intégrés aux presets des deux éditions, avec les fiches de leurs paramètres. Cela inclut les cinq égaliseurs Mix 3, qui lissent leurs réglages sur 12 ms (auparavant : dix effets de SC-DSP 1.0.0).
 - SDK client TimoxVasio 1.3.0. Le relais vérifie les noms publiés par identifiant, PID, date de création et révision, sans dépendre de l’activité audio. Un échec de cette vérification ne coupe plus la connexion.
-- L’installeur de TimoxVasio SC FX propose TimoxVasio 1.4.5 si le prérequis manque.
+- L’installeur de TimoxVasio SC FX propose TimoxVasio 1.16.4 si le prérequis manque.
 
 ## [1.2.4](https://github.com/timox/SC-VST/releases/tag/v1.2.4)
 
