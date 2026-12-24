@@ -21,5 +21,5 @@ int main() {
         }
         if (scDspByCode(p.code+" // edit") || scDspByCode(p.code+"\r")!=&fx) return 5;
     }
-    return names.size()==10 ? 0 : 6;
+    return names.size()==41 ? 0 : 6;
 }

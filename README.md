@@ -26,7 +26,7 @@ Les deux éditions nécessitent **SuperCollider 3.14.1 x64**, que les installeur
 
 ## SC-DSP · dictionnaire partagé (branche de développement)
 
-SC-VST embarque les dix effets de [SC-DSP 1.0.0](https://github.com/timox/SC-DSP/tree/dfbefdbc1cd2872016701985e5111492c05662d3). Merci à Fredrik Olofsson pour les six effets GFX (GPL) et à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3). [Sources et licences](https://github.com/timox/SC-DSP/blob/dfbefdbc1cd2872016701985e5111492c05662d3/catalog.json)
+SC-VST embarque les 41 effets de [SC-DSP 1.4.1](https://github.com/timox/SC-DSP/tree/b84defb88763aaeb477c13e8011ffcda027d2548). Merci à Fredrik Olofsson pour les six effets GFX (GPL), à Mads Kjeldgaard pour les quatre adaptations de Sleet (GPLv3), à Alex McLean et Julian Rohrhuber pour les principes de dirt_tremolo et dirt_vowel de SuperDirt, et à Julius O. Smith III pour ef.cubicnl de Faust (licence STK 4.3). Les autres effets, dont les cinq égaliseurs Mix 3, sont écrits pour SCMixer (GPLv3). [Sources et licences](https://github.com/timox/SC-DSP/blob/b84defb88763aaeb477c13e8011ffcda027d2548/catalog.json)
 
 ## Licence
 
