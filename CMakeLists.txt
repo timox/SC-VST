@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(TimoxScFx VERSION 1.2.6 LANGUAGES CXX)
+project(TimoxScFx VERSION 1.2.7 LANGUAGES CXX)
 enable_testing()
 add_executable(scfx_dictionary_test test/ScDspTest.cpp)
 target_compile_features(scfx_dictionary_test PRIVATE cxx_std_17)
