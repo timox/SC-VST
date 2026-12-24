@@ -1,0 +1,83 @@
+name: Compiler et tester les plug-ins
+description: >-
+  Compile libscsynth (en cache), installe SuperCollider 3.14.1 pour les tests Direct, compile le SDK VST3
+  et les deux éditions avec le SDK client TimoxVasio épinglé dans CMakeLists.txt, puis lance les tests scfx_.
+  Partagée par la CI Windows et par « Installeurs Windows (manuel) ». Sortie : build/plugins.
+runs:
+  using: composite
+  steps:
+      - name: Lire les versions épinglées
+        id: pins
+        shell: pwsh
+        run: |
+          "SC_TAG=Version-3.14.1" >> $env:GITHUB_ENV
+          "VST3_TAG=v3.8.0_build_66" >> $env:GITHUB_ENV
+          $sdkRevision = [regex]::Match((Get-Content CMakeLists.txt -Raw), 'GIT_TAG ([a-f0-9]{40})').Groups[1].Value
+          if (-not $sdkRevision) { throw 'Révision SDK TimoxVasio absente de CMakeLists.txt.' }
+          "sdk_sha=$sdkRevision" >> $env:GITHUB_OUTPUT
+
+      # Fail before the expensive builds if the pinned SDK commit has not been pushed.
+      - name: Récupérer le SDK client TimoxVasio épinglé
+        uses: actions/checkout@v4
+        with:
+          repository: timox/TimoxVasio
+          ref: ${{ steps.pins.outputs.sdk_sha }}
+          path: build/timoxvasio-sdk
+          persist-credentials: false
+          sparse-checkout: |
+            sdk/client
+            include
+            src
+
+      - name: Cache SuperCollider
+        id: sc-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/supercollider
+            build/sc
+          key: sc-Version-3.14.1-vs2022-static-v1
+
+      - name: Compiler libscsynth
+        if: steps.sc-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:SC_TAG --recursive --shallow-submodules https://github.com/supercollider/supercollider.git build/supercollider
+          cmake -S build/supercollider -B build/sc -G 'Visual Studio 17 2022' -A x64 -DSYSTEM_PORTAUDIO=OFF -DNO_LIBSNDFILE=ON -DSC_ABLETON_LINK=OFF -DSC_QT=OFF -DSC_IDE=OFF -DSC_HIDAPI=OFF -DENABLE_TESTSUITE=OFF -DFFT_GREEN=ON -DNOVA_SIMD=OFF -DSUPERNOVA=OFF '-DCMAKE_POLICY_VERSION_MINIMUM=3.10'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/sc --config Release --target libscsynth
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Installer SuperCollider pour les tests Direct
+        shell: pwsh
+        run: |
+          $spec = Get-Content installer/direct.iss -Raw
+          $name = [regex]::Match($spec, "ScInstaller = '([^']+)'").Groups[1].Value
+          $url = [regex]::Match($spec, "ScURL = '([^']+)'").Groups[1].Value
+          $expected = [regex]::Match($spec, "ScSHA256 = '([a-f0-9]{64})'").Groups[1].Value
+          if (-not $name -or -not $url -or -not $expected) { throw 'Référence SuperCollider invalide dans installer/direct.iss.' }
+          $installer = Join-Path $env:RUNNER_TEMP $name
+          Invoke-WebRequest ($url + $name) -OutFile $installer
+          if ((Get-FileHash $installer -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 SuperCollider incorrect.' }
+          $process = Start-Process -FilePath $installer -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installation SuperCollider échouée : $($process.ExitCode)." }
+          $root = Join-Path $env:ProgramFiles 'SuperCollider-3.14.1'
+          foreach ($item in 'sclang.exe', 'plugins', 'HelpSource/Classes/LPF.schelp') {
+            if (-not (Test-Path (Join-Path $root $item))) { throw "Dépendance du test Direct absente : $root/$item" }
+          }
+
+      - name: Compiler et tester les plug-ins
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch $env:VST3_TAG --recursive --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git build/vst3sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sc = (Resolve-Path build/supercollider).Path
+          $sdk = (Resolve-Path build/vst3sdk).Path
+          $scBuild = (Resolve-Path build/sc).Path
+          $clientSdk = (Resolve-Path build/timoxvasio-sdk).Path
+          cmake -S . -B build/plugins -G 'Visual Studio 17 2022' -A x64 "-DVST3_SDK_ROOT=$sdk" "-DSC_SOURCE_ROOT=$sc" "-DSC_BUILD_ROOT=$scBuild" "-DFETCHCONTENT_SOURCE_DIR_TIMOXVASIO=$clientSdk" -DSCFX_BUILD_DIRECT=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build/plugins --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build/plugins -C Release -R '^scfx_' --output-on-failure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

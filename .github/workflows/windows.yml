@@ -1,0 +1,36 @@
+name: Plug-ins Windows (compilation et tests)
+
+# Compile SuperCollider, le SDK VST3 et les deux éditions, puis lance tous les tests scfx_ sous Windows.
+# Lancement manuel : onglet Actions > « Plug-ins Windows (compilation et tests) » > Run workflow.
+# Ne produit ni installeur ni release : voir « Installeurs Windows (manuel) ».
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugins:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/plugins
