@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Nouvelle version de SC-VST (X.Y.Z). Dernière version construite : 1.2.5. Vide = garder celle de CMakeLists.txt"
+        description: "Nouvelle version de SC-VST (X.Y.Z). Dernière version construite : 1.2.6. Vide = garder celle de CMakeLists.txt"
         type: string
         default: ""
       timoxvasio_version:
