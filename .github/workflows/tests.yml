@@ -1,0 +1,29 @@
+name: Tests portables (Linux)
+
+# Tests sans SDK VST3 ni SuperCollider : dictionnaire SC-DSP, presets, relais TimoxVasio, langue.
+# Lancement manuel : onglet Actions > « Tests portables (Linux) » > Run workflow.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Sans VST3_SDK_ROOT, CMakeLists.txt ne déclare que les tests portables.
+      - run: cmake -S . -B build
+      - run: cmake --build build --parallel 2
+      - run: ctest --test-dir build --output-on-failure --timeout 60

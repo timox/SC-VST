@@ -21,11 +21,20 @@ ctest --test-dir build/plugins -C Release -R '^scfx_' --output-on-failure
 
 Copiez les deux dossiers `.vst3` de `build/plugins/VST3/Release` dans `C:\Program Files\Common Files\VST3`. Les scripts sous `Contents/Resources` font partie de chaque bundle.
 
+### CI GitHub Actions
+
+Deux workflows contrôlent chaque PR et chaque commit sur `main`. On peut aussi les lancer à la main depuis l’onglet **Actions** avec **Run workflow** :
+
+- **Tests portables (Linux)** (`.github/workflows/tests.yml`) : les dix tests qui n’ont besoin ni du SDK VST3 ni de SuperCollider. Ils couvrent le dictionnaire SC-DSP, les presets, le relais TimoxVasio et la langue.
+- **Plug-ins Windows (compilation et tests)** (`.github/workflows/windows.yml`) : compile les deux éditions et lance tous les tests `scfx_`, éditeurs compris. Il ne tourne pas pour une PR qui ne modifie que la documentation.
+
+Les étapes de compilation et de test sont dans l’action locale `.github/actions/plugins`, que la release utilise aussi.
+
 ### Construire une release avec GitHub Actions
 
 Le workflow manuel **Installeurs Windows (manuel)** (`.github/workflows/release.yml`) refait ces étapes sur un runner Windows, puis produit les deux ZIP, les deux installeurs et `SHA256SUMS.txt`. Lancez-le depuis l’onglet **Actions** avec **Run workflow** :
 
-- `version` : nouvelle version de SC-VST (`X.Y.Z`), écrite dans `CMakeLists.txt` et les deux `.iss`. Vide : version actuelle. Refusé si le tag existe déjà.
+- `version` : nouvelle version de SC-VST (`X.Y.Z`), écrite dans `CMakeLists.txt` et les deux `.iss`. Vide : version actuelle. Refusé si le tag existe déjà. La description du champ rappelle la dernière version construite. Elle se met à jour par une PR après chaque release, car le `GITHUB_TOKEN` du workflow n’a pas le droit de modifier un fichier de workflow.
 - `timoxvasio_version` : release de TimoxVasio que l’installeur de TimoxVasio SC FX propose. Vide : dernière release publiée. Le workflow lit le SHA-256 du Setup dans le `SHA256SUMS.txt` de cette release et met à jour `TvVersion`, `TvInstaller`, `TvURL` et `TvSHA256`.
 - `draft_release` : crée aussi une release brouillon `v<version>` avec ces fichiers.
 
