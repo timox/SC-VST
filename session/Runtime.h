@@ -1,4 +1,5 @@
 #pragma once
+#include "../direct/Transport.h"
 
 #include "../vst3/edition.h"
 #include <memory>
@@ -20,13 +21,13 @@ public:
     void stop();
     bool matches(double sampleRate) const;   // false when a session runs at another rate
     void evaluate(const std::string& code);
-    std::string status() const;
+    std::string status(const std::string* selected = nullptr) const;
 #if SCFX_EMBEDDED_SC
     void setMacro(unsigned index,float value) noexcept;
     float macro(unsigned index) const noexcept;
 #endif
     void setMix(float normalized) noexcept;
-    void process(float* const* input, float* const* output, int frames) noexcept;
+    void process(float* const* input, float* const* output, int frames, Transport transport = {}) noexcept;
 
 private:
     void launch(double rate,const std::string& code,bool router,bool chain=false);

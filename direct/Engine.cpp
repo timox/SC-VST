@@ -49,13 +49,15 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
     Group_AddTail(world->mTopGroup, &graph->mNode);
 }
 
-void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros) noexcept {
+void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros, Transport transport) noexcept {
     const auto start=std::chrono::steady_clock::now();
     for (size_t i=0;i<ranges.size();++i) {
         const double t=std::clamp(macros[i],0.f,1.f);
         world->mControlBus[i]=static_cast<float>((1.-t)*ranges[i][0]+t*ranges[i][1]);
     }
     for (int i = 0; i < frames; ++i) {
+        // Preserve the timestamp of the first sample even across short host calls.
+        if (position == 0) transport.write(world->mControlBus + kMacroCount, i, sampleRate);
         for (int ch = 0; ch < 2; ++ch) {
             const float sample = input && input[ch] ? input[ch][i] : 0.f;
             const float delayed = dry[ch][position];

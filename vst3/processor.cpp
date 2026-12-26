@@ -1,5 +1,6 @@
 #include "processor.h"
 #include "state.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
 #include "../session/Log.h"
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include <algorithm>
@@ -11,6 +12,7 @@ namespace timox::scfx {
 tresult PLUGIN_API Processor::initialize(FUnknown* host) {
     auto result=AudioEffect::initialize(host);
     if (result==kResultOk) {
+        processContextRequirements.needTempo().needProjectTimeMusic();
         addAudioInput(STR16("Input"),SpeakerArr::kStereo);
         addAudioOutput(STR16("Output"),SpeakerArr::kStereo);
     }
@@ -112,6 +114,14 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
         }
     }
     if (data.numInputs && data.numOutputs && data.numSamples>0 && data.inputs[0].numChannels==2 && data.outputs[0].numChannels==2) {
+        Transport transport;
+        if (const auto* ctx=data.processContext) {
+            if (ctx->state & ProcessContext::kTempoValid) transport.bpm=ctx->tempo;
+            if ((ctx->state & ProcessContext::kProjectTimeMusicValid) && (ctx->state & ProcessContext::kPlaying)) {
+                transport.beats=ctx->projectTimeMusic;
+                transport.positioned=true;
+            }
+        }
 #if SCFX_ROUTING
         // IN: the track or a TimoxVasio port feeds the SC function. OUT: its result goes to the track,
         // or to a TimoxVasio port and the track stays silent (a Renoise track used only for routing).
@@ -124,15 +134,15 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
             bridge.begin(n);
             const bool externalIn=bridge.inputExternal(), externalOut=bridge.outputExternal();
             if (externalIn) bridge.receive(src,n);
-            runtime.process(externalIn?src:track,externalOut?dst:out,n);
+            runtime.process(externalIn?src:track,externalOut?dst:out,n,transport);
             if (externalOut) {
                 bridge.send(dst,n);
                 for (int c=0;c<2;++c) if (out[c]) std::fill(out[c],out[c]+n,0.f);
             }
             bridge.end();
-        } else runtime.process(track,out,n);
+        } else runtime.process(track,out,n,transport);
 #else
-        runtime.process(data.inputs[0].channelBuffers32,data.outputs[0].channelBuffers32,data.numSamples);
+        runtime.process(data.inputs[0].channelBuffers32,data.outputs[0].channelBuffers32,data.numSamples,transport);
 #endif
         data.outputs[0].silenceFlags=0;
     }
@@ -149,7 +159,7 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
 #if SCFX_EMBEDDED_SC
         auto reply=owned(allocateMessage());
         if (!reply) return kResultFalse;
-        auto text=runtime.status();
+        auto text=runtime.status(testing ? nullptr : &preset.code);
         // Second line: what the plug-in is waiting for, when SC cannot start yet.
         const auto first=text.find('\n'), second=first==text.npos?text.npos:text.find('\n',first+1);
         if (second!=text.npos) {

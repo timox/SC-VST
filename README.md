@@ -1,5 +1,7 @@
 # SC-VST
 
+[Effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
+
 [Installer et utiliser](docs/utilisation.md) · [Renoise](docs/guide-renoise.md) · [SCMixer](docs/guide-scmixer.md) · [Fonctions de Direct](docs/guide-direct.md) · [Compiler](docs/developpement.md)
 
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Il existe en deux plug-ins VST3 pour Windows x64, qui partagent le même éditeur.

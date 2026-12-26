@@ -119,7 +119,7 @@ class Editor final : public CPluginView {
     // Top tab: 0 Principal, 1 Presets, 2 SC, 3 TimoxVasio (TimoxVasio SC FX only).
     std::atomic<int> top{0};
     void showP(int id,bool on) { show(id,on && top==0); }
-    static constexpr int principalIds[]={230,233,234,209,245,206,251,231,235
+    static constexpr int principalIds[]={340,341,342,343,230,233,234,209,245,206,251,231,235
 #if SCFX_ROUTING
         ,263,264,266,213,214,215,265
 #endif
@@ -385,7 +385,7 @@ class Editor final : public CPluginView {
         for (auto id:{250,251,235,300,310}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
         // Themed drop-down lists and check boxes ignore WM_CTLCOLOR* and stay light on the dark panel
         // (the white IN/OUT selectors): they are drawn unthemed, with the panel colours.
-        for (auto id:{201,207,213,214,237,274}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
+        for (auto id:{201,207,213,214,237,274,340}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
         HWND declaredList=GetDlgItem(panel,320);
         ListView_SetExtendedListViewStyle(declaredList,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         ListView_SetBkColor(declaredList,graphics::surface);ListView_SetTextBkColor(declaredList,graphics::surface);ListView_SetTextColor(declaredList,graphics::ink);
@@ -679,6 +679,10 @@ class Editor final : public CPluginView {
         auto code=ctl->preset.code;
         for (size_t i=0;(i=code.find('\n',i))!=code.npos;++i)
             if (!i || code[i-1]!='\r') {code.insert(i,1,'\r'); ++i;}
+        auto quick=GetDlgItem(panel,340);
+        auto index=SendMessageW(quick,CB_FINDSTRINGEXACT,-1,reinterpret_cast<LPARAM>(wide(ctl->preset.name).c_str()));
+        SendMessageW(quick,CB_SETCURSEL,index,0);
+        EnableWindow(GetDlgItem(panel,343),index!=CB_ERR);
         put(201,ctl->preset.name); put(204,code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
 #if SCFX_EMBEDDED_SC
@@ -778,10 +782,13 @@ class Editor final : public CPluginView {
     void showOverview() {}
 #endif
     void list() {
-        SendDlgItemMessageW(panel,201,CB_RESETCONTENT,0,0);
         scan();
-        for (const auto& item:stored)
-            SendDlgItemMessageW(panel,201,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(item.name).c_str()));
+        for (int id:{201,340}) {
+            SendDlgItemMessageW(panel,id,CB_RESETCONTENT,0,0);
+            for (const auto& item:stored)
+                SendDlgItemMessageW(panel,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(item.name).c_str()));
+        }
+        SendDlgItemMessageW(panel,340,CB_SETDROPPEDWIDTH,420,0);
         display();
     }
     void action(int id) {
@@ -812,9 +819,9 @@ class Editor final : public CPluginView {
             write(ctl->preset);
             list();
             if (top==1 && !managing) presetInfo();
-        } else if (id==202) {
+        } else if (id==202 || id==343) {
             scan();
-            const auto* selected=find(ctl->preset.name);
+            const auto* selected=find(id==343 ? text(panel,340) : ctl->preset.name);
             if (!selected || !selected->read(ctl->preset)) {put(211,tr("Preset introuvable."));return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
             ctl->performEdit(kWet,ctl->preset.wet); ctl->endEdit(kWet);
@@ -824,7 +831,13 @@ class Editor final : public CPluginView {
                 ctl->performEdit(i+1,ctl->preset.macros[i]); ctl->endEdit(i+1);
             }
 #endif
+            macroPage=0;
             display();
+            if (id==343) {
+                if (testing) {testing=false; put(302,tr("Signal de test 440 Hz"));}
+                ctl->command("start");
+                return;
+            }
             if (top==1 && !managing) presetInfo();
         }
 #if SCFX_EMBEDDED_SC
@@ -890,6 +903,22 @@ class Editor final : public CPluginView {
         try {
             if (m==WM_COMMAND) {
                 int id=LOWORD(w);
+                if (id==340 && HIWORD(w)==CBN_SELCHANGE) {
+                    EnableWindow(GetDlgItem(hwnd,343),TRUE);
+                    return TRUE;
+                }
+                if ((id==341 || id==342) && HIWORD(w)==BN_CLICKED) {
+                    auto combo=GetDlgItem(hwnd,340);
+                    const auto count=SendMessageW(combo,CB_GETCOUNT,0,0);
+                    if (count>0) {
+                        auto index=SendMessageW(combo,CB_GETCURSEL,0,0);
+                        if (index==CB_ERR) index=id==341 ? 0 : -1;
+                        SendMessageW(combo,CB_SETCURSEL,(index+count+(id==341?-1:1))%count,0);
+                        EnableWindow(GetDlgItem(hwnd,343),TRUE);
+                    }
+                    return TRUE;
+                }
+                if (id==343 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if (id==274 && HIWORD(w)==CBN_SELCHANGE) {self->changeLanguage();return TRUE;}
 #if SCFX_EMBEDDED_SC
                 if (id==240 && HIWORD(w)==BN_CLICKED) {

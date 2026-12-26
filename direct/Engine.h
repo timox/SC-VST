@@ -1,4 +1,5 @@
 #pragma once
+#include "../direct/Transport.h"
 #include "MacroRanges.h"
 #include <filesystem>
 #include <atomic>
@@ -13,7 +14,7 @@ public:
     static constexpr int latency = 64;
     Engine(double rate, const std::filesystem::path& definition, const std::filesystem::path& plugins,const MacroRanges& bounds);
     std::string meter() const;
-    void process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros) noexcept;
+    void process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros, Transport transport) noexcept;
 
 private:
     struct Cleanup { void operator()(World*) const noexcept; };

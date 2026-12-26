@@ -263,7 +263,15 @@ int runEditorTest(int argc,wchar_t** argv) {
     // Top tabs: each one shows its own controls only; Principal comes back as it was.
     auto visible=[&](int id){return (GetWindowLongPtrW(GetDlgItem(dlg,id),GWL_STYLE)&WS_VISIBLE)!=0;};
     if (!GetDlgItem(dlg,270) || !GetDlgItem(dlg,271) || !GetDlgItem(dlg,272) || !visible(204) || visible(208) || visible(201)) return 20;
+    if (!visible(340) || !visible(343) || SendDlgItemMessageW(dlg,340,CB_GETCOUNT,0,0)<2) return 41;
+    SendDlgItemMessageW(dlg,340,CB_SETCURSEL,0,0);
+    const auto before=caption(204);
+    SendDlgItemMessageW(dlg,342,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,340,CB_GETCURSEL,0,0)!=1 || caption(204)!=before) return 42;
+    SendDlgItemMessageW(dlg,341,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,340,CB_GETCURSEL,0,0)!=0) return 43;
     SendDlgItemMessageW(dlg,271,BM_CLICK,0,0);
+    if (visible(340) || visible(343)) return 44;
     if (!visible(201) || !visible(293) || visible(204) || visible(284)) return 21;
     SendDlgItemMessageW(dlg,281,BM_CLICK,0,0);
     if (!visible(284) || !visible(287) || visible(293)) return 21;
