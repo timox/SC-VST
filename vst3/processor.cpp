@@ -74,6 +74,7 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     bridge.selectRoutes(selection);
 #endif
     preset=std::move(restored);
+    runtime.setModulation(preset.modulation);
 #if SCFX_EMBEDDED_SC
     for (unsigned i=0;i<preset.macros.size();++i) runtime.setMacro(i,preset.macros[i]);
 #endif
@@ -151,6 +152,14 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
 tresult PLUGIN_API Processor::notify(IMessage* msg) {
     if (!msg || !msg->getMessageID()) return kInvalidArgument;
     std::string_view action=msg->getMessageID();
+    if (action=="mod-levels") {
+        auto reply=owned(allocateMessage());
+        if (!reply) return kResultFalse;
+        const auto values=runtime.levels();
+        reply->setMessageID("mod-levels");
+        reply->getAttributes()->setBinary("values",values.data(),sizeof values);
+        return sendMessage(reply);
+    }
     if (action=="status") {
 #if SCFX_ROUTING
         bridge.takeLatency();   // keeps the last measurement for the status line
@@ -225,6 +234,7 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
     const void* data=nullptr; uint32 size=0;
     if (msg->getAttributes()->getBinary("preset",data,size)!=kResultOk || !data ||
         !preset.decode({static_cast<const char*>(data),size})) return kInvalidArgument;
+    runtime.setModulation(preset.modulation);
     if (action=="start" || action=="evaluate") testing=false;
     if (action=="start") {
         requested=true;

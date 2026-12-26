@@ -143,6 +143,7 @@ struct Runtime::Impl {
     std::atomic<Engine*> graph{nullptr};
     std::atomic<unsigned> readers{0};
     std::array<std::atomic<float>,kMacroCount> macros{};
+    ModExchange modulation;
     std::atomic<float> wet{1};
     std::string code, message="";
     unsigned long long revision=0;
@@ -241,6 +242,10 @@ void Runtime::setMacro(unsigned index,float value) noexcept {
 float Runtime::macro(unsigned index) const noexcept {
     return index<kMacroCount?impl_->macros[index].load(std::memory_order_relaxed):0.f;
 }
+void Runtime::setModulation(const Modulation& settings) noexcept {
+    impl_->modulation.publish(settings);
+}
+ModValues Runtime::levels() const noexcept { return impl_->modulation.levels(); }
 void Runtime::setMix(float mix) noexcept {
     if (std::isfinite(mix)) impl_->wet.store(std::clamp(mix,0.f,1.f));
 }
@@ -251,7 +256,7 @@ void Runtime::process(float* const* input,float* const* output,int frames,Transp
     if (graph) {
         std::array<float,kMacroCount> macros;
         for (unsigned i=0;i<kMacroCount;++i) macros[i]=macro(i);
-        graph->process(input,output,frames,impl_->wet.load(),macros,transport);
+        graph->process(input,output,frames,impl_->wet.load(),macros,transport,impl_->modulation);
         impl_->wasProcessing=true;
     }
     else {

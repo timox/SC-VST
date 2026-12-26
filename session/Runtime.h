@@ -1,5 +1,6 @@
 #pragma once
 #include "../direct/Transport.h"
+#include "../dsp/Modulation.h"
 
 #include "../vst3/edition.h"
 #include <memory>
@@ -26,6 +27,8 @@ public:
     void setMacro(unsigned index,float value) noexcept;
     float macro(unsigned index) const noexcept;
 #endif
+    void setModulation(const Modulation& settings) noexcept;
+    ModValues levels() const noexcept;
     void setMix(float normalized) noexcept;
     void process(float* const* input, float* const* output, int frames, Transport transport = {}) noexcept;
 

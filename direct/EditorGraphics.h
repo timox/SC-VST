@@ -8,7 +8,7 @@
 #include <vector>
 
 namespace timox::scfx::graphics {
-constexpr COLORREF background=RGB(20,25,32), surface=RGB(30,38,47), field=RGB(39,49,60),
+constexpr COLORREF background=RGB(16,21,30), surface=RGB(25,34,47), field=RGB(38,51,67),
     ink=RGB(233,239,243), quiet=RGB(168,185,196), accent=RGB(102,224,193), grid=RGB(66,86,99);
 inline void fill(HDC dc,RECT rect,COLORREF color) {
     SetDCBrushColor(dc,color);
@@ -22,6 +22,42 @@ inline void button(const DRAWITEMSTRUCT& d,bool selected) {
     wchar_t text[100]{}; GetWindowTextW(d.hwndItem,text,100);
     DrawTextW(dc,text,-1,&rect,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
     if (d.itemState&ODS_FOCUS) {InflateRect(&rect,-3,-3);DrawFocusRect(dc,&rect);}
+    RestoreDC(dc,saved);
+}
+inline void modRow(const DRAWITEMSTRUCT& d,const std::wstring& label,const std::wstring& source,
+                   bool selected,bool active,double base,double value) {
+    auto dc=d.hDC; const int saved=SaveDC(dc);
+    auto r=d.rcItem;
+    const int w=r.right-r.left,h=r.bottom-r.top;
+    fill(dc,r,selected?RGB(31,69,72):surface);
+    if(selected) fill(dc,{0,0,4,h},accent);
+    SetBkMode(dc,TRANSPARENT);
+    auto text=[&](int x,int end,const std::wstring& s,COLORREF color){
+        RECT box{x,0,end,h};
+        SetTextColor(dc,color);
+        DrawTextW(dc,s.c_str(),-1,&box,DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+    };
+    text(9,w*36/100,label,ink);
+    text(w*37/100,w*67/100,source,active?accent:quiet);
+    const int left=w*69/100, right=w-10, y=h/2;
+    const int tick=left+int(base*(right-left));
+    fill(dc,{left,y-2,right,y+2},grid);
+    fill(dc,{left,y-2,left+int(value*(right-left)),y+2},active?accent:quiet);
+    fill(dc,{tick-1,y-5,tick+2,y+5},RGB(255,182,105));
+    if(d.itemState&ODS_FOCUS) DrawFocusRect(dc,&r);
+    RestoreDC(dc,saved);
+}
+inline void step(const DRAWITEMSTRUCT& d,unsigned level) {
+    auto dc=d.hDC;const int saved=SaveDC(dc);
+    auto r=d.rcItem;
+    fill(dc,r,field);
+    const auto floor=r.bottom*2/3;
+    if(level) fill(dc,{2,floor-(floor-2)*LONG(level)/4,r.right-2,floor},accent);
+    r.top=floor;
+    SetBkMode(dc,TRANSPARENT);
+    SetTextColor(dc,(d.CtlID-430)%4?quiet:ink);
+    DrawTextW(dc,std::to_wstring(d.CtlID-429).c_str(),-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    if(d.itemState&ODS_FOCUS) DrawFocusRect(dc,&d.rcItem);
     RestoreDC(dc,saved);
 }
 inline void radar(const DRAWITEMSTRUCT& d,const std::vector<std::wstring>& labels,
@@ -80,6 +116,14 @@ inline LRESULT slider(NMCUSTOMDRAW& cd) {
         if (cd.dwItemSpec==TBCD_CHANNEL) {
             const LONG y=(r.top+r.bottom)/2;r.top=y-1;r.bottom=y+2;
             fill(cd.hdc,r,grid);
+            auto slider=cd.hdr.hwndFrom;
+            const auto lo=SendMessageW(slider,TBM_GETRANGEMIN,0,0);
+            const auto hi=SendMessageW(slider,TBM_GETRANGEMAX,0,0);
+            const auto value=SendMessageW(slider,TBM_GETPOS,0,0);
+            if(hi>lo) {
+                r.right=r.left+LONG((r.right-r.left)*(value-lo)/(hi-lo));
+                fill(cd.hdc,r,accent);
+            }
         } else if (cd.dwItemSpec==TBCD_THUMB) {
             InflateRect(&r,-1,-1);fill(cd.hdc,r,accent);
             if (GetFocus()==cd.hdr.hwndFrom) DrawFocusRect(cd.hdc,&r);
