@@ -1,7 +1,11 @@
 #include "../session/Runtime.h"
 #include "Engine.h"
+#ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
+#else
+#include "../linux/Bank.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -19,6 +23,17 @@ namespace timox::scfx {
 namespace {
 namespace fs = std::filesystem;
 
+#ifdef __linux__
+std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::atomic<bool>& cancel) {
+    auto root=linuxResources();
+    for(const auto& item:linuxBank()) {
+        if(cancel.load()) throw std::runtime_error("Cancelled");
+        if(item.preset.code==code)
+            return std::make_unique<Engine>(rate,item.definition,root/"plugins",macroRanges(code,argumentLabels(code)));
+    }
+    throw std::runtime_error("This formula is not in the compiled Linux bank.");
+}
+#else
 struct Workspace {
     fs::path path;
     Workspace() {
@@ -133,6 +148,7 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
     }
     return std::make_unique<Engine>(rate,def,sc/L"plugins",ranges);
 }
+#endif
 }
 
 struct Runtime::Impl {

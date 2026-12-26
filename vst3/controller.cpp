@@ -1,5 +1,8 @@
 #include "controller.h"
 #include "ids.h"
+#ifdef __linux__
+#include "../linux/Editor.h"
+#else
 #if SCFX_EMBEDDED_SC
 #include "../direct/DspSheet.h"
 #include "../direct/EditorGraphics.h"
@@ -1207,6 +1210,7 @@ public:
     }
 };
 }
+#endif
 #if SCFX_EMBEDDED_SC
 void Controller::updateMacroNames() {
     auto names=argumentLabels(preset.code);

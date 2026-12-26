@@ -1,7 +1,11 @@
 #include "processor.h"
 #include "state.h"
 #include "pluginterfaces/vst/ivstprocesscontext.h"
+#ifdef _WIN32
 #include "../session/Log.h"
+#else
+static void logEvent(const char*,const std::string&,const std::string&) {}
+#endif
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include <algorithm>
 #include <cmath>
@@ -40,8 +44,12 @@ void Processor::restore() {
 #endif
     Preset local;
     if (active && testing) {runtime.start(processSetup.sampleRate,kTestSignal); return;}
+#ifdef __linux__
+    if (active && (requested || preset.automatic)) runtime.start(processSetup.sampleRate,preset.code);
+#else
     if (active && (requested || (preset.automatic && loadLocal(presetPath(preset.name),local) && local.code==preset.code)))
         runtime.start(processSetup.sampleRate,preset.code);
+#endif
 }
 tresult PLUGIN_API Processor::setActive(TBool value) {
     if (active!=bool(value)) {

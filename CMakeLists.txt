@@ -51,6 +51,10 @@ set(VST3_SDK_ROOT "" CACHE PATH "Steinberg VST3 SDK checkout")
 if(NOT VST3_SDK_ROOT)
     return()
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    include(linux/direct.cmake)
+    return()
+endif()
 # Shared transport comes from one pinned TimoxVasio SDK revision, never a private copy.
 include(FetchContent)
 FetchContent_Declare(timoxvasio

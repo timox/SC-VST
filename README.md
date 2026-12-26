@@ -1,5 +1,7 @@
 # SC-VST
 
+[Direct pour Linux x86-64](docs/linux.md)
+
 [Moduler les curseurs des presets](docs/modulation.md)
 
 [24 effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
