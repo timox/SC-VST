@@ -4,8 +4,12 @@
 #include "base/source/fstreamer.h"
 #include <filesystem>
 #include <fstream>
+#ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
+#else
+#include <cstdlib>
+#endif
 
 namespace timox::scfx {
 inline bool readState(Steinberg::IBStream* stream,Preset& preset) {
@@ -35,11 +39,17 @@ inline void readRouting(Steinberg::IBStream* stream,bool& active,std::string& se
 }
 #endif
 inline std::filesystem::path library() {
+#ifdef __linux__
+    if(auto home=std::getenv("XDG_DATA_HOME")) return std::filesystem::path(home)/"sc-vst/Presets";
+    if(auto home=std::getenv("HOME")) return std::filesystem::path(home)/".local/share/sc-vst/Presets";
+    return {};
+#else
     PWSTR path=nullptr;
     if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData,0,nullptr,&path))) return {};
     std::filesystem::path root(path);
     CoTaskMemFree(path);
     return root/L"TimoxVasio"/L"SC FX"/L"Presets";
+#endif
 }
 inline bool validName(const std::string& name) {
     return !name.empty() && name.size()<=80 && name.find_first_of("<>:\"/\\|?*")==std::string::npos &&

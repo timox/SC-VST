@@ -116,6 +116,11 @@ jobs:
             $payload = Join-Path $env:RUNNER_TEMP "payload/$($edition.Bundle)"
             New-Item -ItemType Directory -Force -Path $payload | Out-Null
             Copy-Item -Recurse "build/plugins/VST3/Release/$($edition.Bundle).vst3" $payload
+            Copy-Item -Recurse "build/plugins/VST3/Release/Timox SC Analyzer.vst3" $payload
+            Copy-Item -Recurse "build/plugins/VST3/Release/Timox SC Probe.vst3" $payload
+            Copy-Item docs/probe.md $payload
+            Copy-Item docs/analyzer.md $payload
+            Copy-Item build/plugins/probe/Release/sc-probe.exe $payload
             python install-examples.py (Join-Path $payload 'Presets')
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if ($edition.Docs) {

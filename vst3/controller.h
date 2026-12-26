@@ -29,6 +29,7 @@ public:
 #endif
     Steinberg::tresult PLUGIN_API notify(Steinberg::Vst::IMessage*) override;
     Preset preset;
+    ModValues levels{};
     std::string status;
 #if SCFX_EMBEDDED_SC
     MacroNames macroNames{};

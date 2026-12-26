@@ -1,6 +1,11 @@
 #include "processor.h"
 #include "state.h"
+#include "pluginterfaces/vst/ivstprocesscontext.h"
+#ifdef _WIN32
 #include "../session/Log.h"
+#else
+static void logEvent(const char*,const std::string&,const std::string&) {}
+#endif
 #include "pluginterfaces/vst/ivstparameterchanges.h"
 #include <algorithm>
 #include <cmath>
@@ -11,6 +16,7 @@ namespace timox::scfx {
 tresult PLUGIN_API Processor::initialize(FUnknown* host) {
     auto result=AudioEffect::initialize(host);
     if (result==kResultOk) {
+        processContextRequirements.needTempo().needProjectTimeMusic();
         addAudioInput(STR16("Input"),SpeakerArr::kStereo);
         addAudioOutput(STR16("Output"),SpeakerArr::kStereo);
     }
@@ -38,8 +44,12 @@ void Processor::restore() {
 #endif
     Preset local;
     if (active && testing) {runtime.start(processSetup.sampleRate,kTestSignal); return;}
+#ifdef __linux__
+    if (active && (requested || preset.automatic)) runtime.start(processSetup.sampleRate,preset.code);
+#else
     if (active && (requested || (preset.automatic && loadLocal(presetPath(preset.name),local) && local.code==preset.code)))
         runtime.start(processSetup.sampleRate,preset.code);
+#endif
 }
 tresult PLUGIN_API Processor::setActive(TBool value) {
     if (active!=bool(value)) {
@@ -72,6 +82,7 @@ tresult PLUGIN_API Processor::setState(IBStream* stream) {
     bridge.selectRoutes(selection);
 #endif
     preset=std::move(restored);
+    runtime.setModulation(preset.modulation);
 #if SCFX_EMBEDDED_SC
     for (unsigned i=0;i<preset.macros.size();++i) runtime.setMacro(i,preset.macros[i]);
 #endif
@@ -112,6 +123,14 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
         }
     }
     if (data.numInputs && data.numOutputs && data.numSamples>0 && data.inputs[0].numChannels==2 && data.outputs[0].numChannels==2) {
+        Transport transport;
+        if (const auto* ctx=data.processContext) {
+            if (ctx->state & ProcessContext::kTempoValid) transport.bpm=ctx->tempo;
+            if ((ctx->state & ProcessContext::kProjectTimeMusicValid) && (ctx->state & ProcessContext::kPlaying)) {
+                transport.beats=ctx->projectTimeMusic;
+                transport.positioned=true;
+            }
+        }
 #if SCFX_ROUTING
         // IN: the track or a TimoxVasio port feeds the SC function. OUT: its result goes to the track,
         // or to a TimoxVasio port and the track stays silent (a Renoise track used only for routing).
@@ -124,15 +143,15 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
             bridge.begin(n);
             const bool externalIn=bridge.inputExternal(), externalOut=bridge.outputExternal();
             if (externalIn) bridge.receive(src,n);
-            runtime.process(externalIn?src:track,externalOut?dst:out,n);
+            runtime.process(externalIn?src:track,externalOut?dst:out,n,transport);
             if (externalOut) {
                 bridge.send(dst,n);
                 for (int c=0;c<2;++c) if (out[c]) std::fill(out[c],out[c]+n,0.f);
             }
             bridge.end();
-        } else runtime.process(track,out,n);
+        } else runtime.process(track,out,n,transport);
 #else
-        runtime.process(data.inputs[0].channelBuffers32,data.outputs[0].channelBuffers32,data.numSamples);
+        runtime.process(data.inputs[0].channelBuffers32,data.outputs[0].channelBuffers32,data.numSamples,transport);
 #endif
         data.outputs[0].silenceFlags=0;
     }
@@ -141,6 +160,14 @@ tresult PLUGIN_API Processor::process(ProcessData& data) {
 tresult PLUGIN_API Processor::notify(IMessage* msg) {
     if (!msg || !msg->getMessageID()) return kInvalidArgument;
     std::string_view action=msg->getMessageID();
+    if (action=="mod-levels") {
+        auto reply=owned(allocateMessage());
+        if (!reply) return kResultFalse;
+        const auto values=runtime.levels();
+        reply->setMessageID("mod-levels");
+        reply->getAttributes()->setBinary("values",values.data(),sizeof values);
+        return sendMessage(reply);
+    }
     if (action=="status") {
 #if SCFX_ROUTING
         bridge.takeLatency();   // keeps the last measurement for the status line
@@ -149,7 +176,7 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
 #if SCFX_EMBEDDED_SC
         auto reply=owned(allocateMessage());
         if (!reply) return kResultFalse;
-        auto text=runtime.status();
+        auto text=runtime.status(testing ? nullptr : &preset.code);
         // Second line: what the plug-in is waiting for, when SC cannot start yet.
         const auto first=text.find('\n'), second=first==text.npos?text.npos:text.find('\n',first+1);
         if (second!=text.npos) {
@@ -215,6 +242,7 @@ tresult PLUGIN_API Processor::notify(IMessage* msg) {
     const void* data=nullptr; uint32 size=0;
     if (msg->getAttributes()->getBinary("preset",data,size)!=kResultOk || !data ||
         !preset.decode({static_cast<const char*>(data),size})) return kInvalidArgument;
+    runtime.setModulation(preset.modulation);
     if (action=="start" || action=="evaluate") testing=false;
     if (action=="start") {
         requested=true;

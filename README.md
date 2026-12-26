@@ -1,5 +1,11 @@
 # SC-VST
 
+[Direct pour Linux x86-64](docs/linux.md)
+
+[Héberger un VST3 et écouter la différence avec SC Probe](docs/probe.md) · [Moduler les curseurs des presets](docs/modulation.md) · [Comparer un effet avant et après avec SC Analyzer](docs/analyzer.md)
+
+[24 effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
+
 [Installer et utiliser](docs/utilisation.md) · [Renoise](docs/guide-renoise.md) · [SCMixer](docs/guide-scmixer.md) · [Fonctions de Direct](docs/guide-direct.md) · [Compiler](docs/developpement.md)
 
 **SC-VST permet de créer un effet audio dans SuperCollider et de l’utiliser sur une piste de votre logiciel de musique.** Il existe en deux plug-ins VST3 pour Windows x64, qui partagent le même éditeur.

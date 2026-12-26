@@ -1,7 +1,11 @@
 #include "../session/Runtime.h"
 #include "Engine.h"
+#ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
+#else
+#include "../linux/Bank.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -19,6 +23,17 @@ namespace timox::scfx {
 namespace {
 namespace fs = std::filesystem;
 
+#ifdef __linux__
+std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::atomic<bool>& cancel) {
+    auto root=linuxResources();
+    for(const auto& item:linuxBank()) {
+        if(cancel.load()) throw std::runtime_error("Cancelled");
+        if(item.preset.code==code)
+            return std::make_unique<Engine>(rate,item.definition,root/"plugins",macroRanges(code,argumentLabels(code)));
+    }
+    throw std::runtime_error("This formula is not in the compiled Linux bank.");
+}
+#else
 struct Workspace {
     fs::path path;
     Workspace() {
@@ -133,6 +148,7 @@ std::unique_ptr<Engine> compile(double rate,const std::string& code,const std::a
     }
     return std::make_unique<Engine>(rate,def,sc/L"plugins",ranges);
 }
+#endif
 }
 
 struct Runtime::Impl {
@@ -143,6 +159,7 @@ struct Runtime::Impl {
     std::atomic<Engine*> graph{nullptr};
     std::atomic<unsigned> readers{0};
     std::array<std::atomic<float>,kMacroCount> macros{};
+    ModExchange modulation;
     std::atomic<float> wet{1};
     std::string code, message="";
     unsigned long long revision=0;
@@ -224,13 +241,16 @@ bool Runtime::matches(double rate) const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return !impl_->sessionOpen || impl_->rate==rate;
 }
-std::string Runtime::status() const {
+std::string Runtime::status(const std::string* selected) const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     ++impl_->readers;
     const auto graph=impl_->graph.load();
     struct Reader { std::atomic<unsigned>& count; ~Reader(){--count;} } reader{impl_->readers};
+    const bool stale=graph && selected && *selected!=impl_->compiled;
+    const auto message=stale && impl_->message=="Compilation réussie."
+        ? "Autre effet actif. Cliquez sur Évaluer le code (Ctrl+Entrée)." : impl_->message;
     return (graph?graph->meter():"CPU DSP  —     /     0 UGens")+"\n"+
-        (graph?"SC actif · effet en cours":impl_->sessionOpen?"SC en attente · aucun effet actif":"SC arrêté")+"\n"+impl_->message;
+        (stale?"SC actif · autre code":graph?"SC actif · effet en cours":impl_->sessionOpen?"SC en attente · aucun effet actif":"SC arrêté")+"\n"+message;
 }
 void Runtime::setMacro(unsigned index,float value) noexcept {
     if (index<kMacroCount) impl_->macros[index].store(value,std::memory_order_relaxed);
@@ -238,17 +258,21 @@ void Runtime::setMacro(unsigned index,float value) noexcept {
 float Runtime::macro(unsigned index) const noexcept {
     return index<kMacroCount?impl_->macros[index].load(std::memory_order_relaxed):0.f;
 }
+void Runtime::setModulation(const Modulation& settings) noexcept {
+    impl_->modulation.publish(settings);
+}
+ModValues Runtime::levels() const noexcept { return impl_->modulation.levels(); }
 void Runtime::setMix(float mix) noexcept {
     if (std::isfinite(mix)) impl_->wet.store(std::clamp(mix,0.f,1.f));
 }
-void Runtime::process(float* const* input,float* const* output,int frames) noexcept {
+void Runtime::process(float* const* input,float* const* output,int frames,Transport transport) noexcept {
     if (!output || frames<=0) return;
     ++impl_->readers;
     auto* graph=impl_->graph.load();
     if (graph) {
         std::array<float,kMacroCount> macros;
         for (unsigned i=0;i<kMacroCount;++i) macros[i]=macro(i);
-        graph->process(input,output,frames,impl_->wet.load(),macros);
+        graph->process(input,output,frames,impl_->wet.load(),macros,transport,impl_->modulation);
         impl_->wasProcessing=true;
     }
     else {
