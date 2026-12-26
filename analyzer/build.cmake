@@ -28,3 +28,19 @@ target_link_libraries(sc-probe PRIVATE sdk_hosting ${CMAKE_DL_LIBS})
 set_target_properties(sc-probe PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/probe/$<CONFIG>")
 add_test(NAME scfx_probe COMMAND sc-probe "$<TARGET_FILE_DIR:TimoxScAnalyzer>/../.." 1=0.25 48000:1=0.75)
 set_tests_properties(scfx_probe PROPERTIES PASS_REGULAR_EXPRESSION "in,48000,1,0.75")
+
+smtg_add_vst3plugin(TimoxScProbe PACKAGE_NAME "Timox SC Probe" SOURCES_LIST
+    probe/Probe.cpp "${sc_hosting}/module_${sc_module}.cpp" "${sc_hosting}/plugprovider.cpp"
+    "${VST3_SDK_ROOT}/public.sdk/source/vst/vstsinglecomponenteffect.cpp"
+    "${VST3_SDK_ROOT}/public.sdk/source/common/memorystream.cpp"
+    "${VST3_SDK_ROOT}/public.sdk/source/main/${sc_entry}.cpp")
+target_compile_features(TimoxScProbe PRIVATE cxx_std_17)
+target_compile_definitions(TimoxScProbe PRIVATE SCFX_VERSION="${PROJECT_VERSION}" NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(TimoxScProbe PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
+target_link_libraries(TimoxScProbe PRIVATE sdk sdk_hosting ${CMAKE_DL_LIBS})
+if(WIN32)
+    target_link_libraries(TimoxScProbe PRIVATE gdi32 user32 comctl32 shell32 ole32)
+else()
+    target_link_libraries(TimoxScProbe PRIVATE "${X11_LIBRARY}" "${CAIRO_LIBRARY}")
+    target_link_options(TimoxScProbe PRIVATE -Wl,--no-undefined -Wl,--exclude-libs,ALL)
+endif()

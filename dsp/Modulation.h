@@ -13,6 +13,15 @@ namespace timox::scfx {
 constexpr unsigned targetCount=kMacroCount+1;
 enum Source : uint8_t { Off, Envelope, Bass, Middle, Treble, Transient, Pitch,
     Brightness, Sine, Sequence, RandomStep, ColorChange, Louder, Quieter, Wider, Narrower, Punchier, Flatter, SpectralRise, SourceCount };
+inline void mapChange(Features& peaks,const Difference& change,float gain) noexcept {
+    peaks[ColorChange]=change.distance;
+    peaks[Louder]=change.level/18.f;peaks[Quieter]=-change.level/18.f;
+    peaks[Wider]=change.width;peaks[Narrower]=-change.width;
+    peaks[Punchier]=change.crest/12.f;peaks[Flatter]=-change.crest/12.f;
+    for(unsigned i=8;i<12;++i) peaks[SpectralRise]+=change.shift[i];
+    // Scale modulation only. Keep the chart and numerical readouts calibrated.
+    for(unsigned s=ColorChange;s<SourceCount;++s) peaks[s]*=gain;
+}
 struct Route {
     uint8_t source=Off, depth=150, attack=5, release=20, rate=2;
     bool valid() const {

@@ -150,13 +150,7 @@ public:
             compared.store(valid);
             deltas[0]=change.level;deltas[1]=change.crest;deltas[2]=change.width;deltas[3]=change.distance;
             for(unsigned i=0;i<12;++i) deltas[4+i]=change.shift[i];
-            peaks[ColorChange]=change.distance;
-            peaks[Louder]=change.level/18.f;peaks[Quieter]=-change.level/18.f;
-            peaks[Wider]=change.width;peaks[Narrower]=-change.width;
-            peaks[Punchier]=change.crest/12.f;peaks[Flatter]=-change.crest/12.f;
-            for(unsigned i=8;i<12;++i) peaks[SpectralRise]+=change.shift[i];
-            // Scale modulation only. Keep the chart and numerical readouts calibrated.
-            for(unsigned s=ColorChange;s<SourceCount;++s) peaks[s]*=gain;
+            mapChange(peaks,change,gain);
             const bool sent=output.publish(bus,peaks,after);
             status.store(sent?1:output.ready()?2:3);
             for(unsigned s=1;s<8;++s) meters[s].store(peaks[s]);

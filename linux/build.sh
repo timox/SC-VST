@@ -29,3 +29,4 @@ cmake --build plugins -j "$jobs"
 ctest --test-dir plugins --output-on-failure --timeout 120
 echo "$PWD/plugins/VST3/Release/Timox SC FX Direct.vst3"
 echo "$PWD/plugins/VST3/Release/Timox SC Analyzer.vst3"
+echo "$PWD/plugins/VST3/Release/Timox SC Probe.vst3"

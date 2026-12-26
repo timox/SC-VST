@@ -46,6 +46,8 @@ SetupLogging=yes
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Files]
+Source: "{#Payload}\probe.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\Timox SC Probe.vst3\*"; DestDir: "{#Plugins}\Timox SC Probe.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion sharedfile
 Source: "{#Payload}\analyzer.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\sc-probe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\Timox SC Analyzer.vst3\*"; DestDir: "{#Plugins}\Timox SC Analyzer.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion sharedfile
