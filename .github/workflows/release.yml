@@ -121,6 +121,10 @@ jobs:
             Copy-Item docs/probe.md $payload
             Copy-Item docs/analyzer.md $payload
             Copy-Item build/plugins/probe/Release/sc-probe.exe $payload
+            if ($edition.Bundle -eq 'TimoxVasio SC FX') {
+              Copy-Item build/plugins/loader/Release/timoxvasio-sc-loader.exe $payload
+              Copy-Item docs/loader.md $payload
+            }
             python install-examples.py (Join-Path $payload 'Presets')
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             if ($edition.Docs) {
