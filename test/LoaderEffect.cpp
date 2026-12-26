@@ -25,6 +25,10 @@ public:
         if (id == 1 && int(v + .5) != long_.exchange(int(v + .5)) && componentHandler) componentHandler->restartComponent(kLatencyChanged);
         return r;
     }
+    tresult PLUGIN_API setBusArrangements(SpeakerArrangement* in, int32 ins, SpeakerArrangement* out, int32 outs) override {
+        const bool stereo = ins == 1 && outs == 1 && in[0] == SpeakerArr::kStereo && out[0] == SpeakerArr::kStereo;
+        return stereo ? SingleComponentEffect::setBusArrangements(in, ins, out, outs) : kResultFalse;
+    }
     uint32 PLUGIN_API getLatencySamples() override { return long_ ? 96 : 32; }
     tresult PLUGIN_API setActive(TBool on) override {
         if (on) for (auto& d : delay_) d.assign(getLatencySamples(), 0.f);
@@ -36,8 +40,11 @@ public:
             for (int32 i = 0; i < changes->getParameterCount(); ++i) {
                 auto* q = changes->getParameterData(i);
                 int32 at; ParamValue v;
-                if (q && q->getParameterId() == 0 && q->getPoint(q->getPointCount() - 1, at, v) == kResultOk) heard_ = float(v);
+                if (q && q->getPointCount() > 0 && q->getParameterId() == 0 && q->getPoint(q->getPointCount() - 1, at, v) == kResultOk) heard_ = float(v);
             }
+        // Hosts may call without audio, only to pass parameters.
+        if (data.numInputs < 1 || data.numOutputs < 1 || !data.inputs || !data.outputs || delay_[0].empty()) return kResultOk;
+        data.outputs[0].silenceFlags = 0;
         for (int32 f = 0; f < data.numSamples; ++f) {
             for (int ch = 0; ch < 2; ++ch) {
                 std::swap(data.inputs[0].channelBuffers32[ch][f], delay_[ch][position_]);
