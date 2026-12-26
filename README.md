@@ -2,7 +2,7 @@
 
 [Direct pour Linux x86-64](docs/linux.md)
 
-[Moduler les curseurs des presets](docs/modulation.md) · [Comparer un effet avant et après avec SC Analyzer](docs/analyzer.md)
+[Héberger un VST3 et écouter la différence avec SC Probe](docs/probe.md) · [Moduler les curseurs des presets](docs/modulation.md) · [Comparer un effet avant et après avec SC Analyzer](docs/analyzer.md)
 
 [24 effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
 

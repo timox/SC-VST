@@ -74,16 +74,25 @@ struct Guest final : IComponentHandler {
         requested.fetch_or(flags);return kResultOk;
     }
     void poll() {
-        auto flags=requested.fetch_and(~kParamValuesChanged);
+        auto flags=requested.fetch_and(~(kParamValuesChanged|kParamTitlesChanged));
+        if(flags&kParamTitlesChanged) {
+            for(int i=0;i<controller->getParameterCount();++i) {
+                ParameterInfo p{};
+                if(controller->getParameterInfo(i,p)!=kResultOk) continue;
+                for(auto& c:controls) if(c.info.id==p.id) {
+                    c.info=p;c.name=StringConvert::convert(p.title);break;
+                }
+            }
+        }
         for(auto& c:controls) {
             if(c.flash) --c.flash;
             auto v=c.feedback.exchange(-1);
             if(v>=0 && c.pending.load()<0) {
                 c.change(v,true);
                 controller->setParamNormalized(c.info.id,c.value);
-            } else if(flags&kParamValuesChanged) {
+            } else if(flags&(kParamValuesChanged|kParamTitlesChanged)) {
                 auto value=controller->getParamNormalized(c.info.id);
-                if(c.value!=value) c.change(value,(c.info.flags&ParameterInfo::kIsReadOnly)!=0);
+                if(c.value!=value && std::isfinite(value)) {c.value=value;c.flash=18;c.fromOutput=true;}
             }
         }
     }

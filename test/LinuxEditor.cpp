@@ -6,6 +6,11 @@
 #include "public.sdk/source/vst/hosting/parameterchanges.h"
 #include "pluginterfaces/vst/ivstaudioprocessor.h"
 #include "pluginterfaces/vst/ivstcomponent.h"
+#include "../dsp/Preset.h"
+#include "../dsp/AnalyzerBus.h"
+#include "public.sdk/source/common/memorystream.h"
+#include <fstream>
+#include <filesystem>
 #include <cmath>
 #include <X11/Xlib.h>
 #include <dlfcn.h>
@@ -19,6 +24,7 @@ using namespace timox::scfx;
 
 struct Frame : IPlugFrame, Linux::IRunLoop {
     Linux::ITimerHandler* timer=nullptr;
+    Linux::ITimerHandler* child=nullptr;
     tresult queryInterface(const TUID id,void** out) override {
         if(FUnknownPrivate::iidEqual(id,Linux::IRunLoop::iid)) *out=static_cast<Linux::IRunLoop*>(this);
         else if(FUnknownPrivate::iidEqual(id,IPlugFrame::iid) || FUnknownPrivate::iidEqual(id,FUnknown::iid)) *out=static_cast<IPlugFrame*>(this);
@@ -30,8 +36,8 @@ struct Frame : IPlugFrame, Linux::IRunLoop {
     tresult resizeView(IPlugView*,ViewRect*) override {return kResultOk;}
     tresult registerEventHandler(Linux::IEventHandler*,int) override {return kNotImplemented;}
     tresult unregisterEventHandler(Linux::IEventHandler*) override {return kNotImplemented;}
-    tresult registerTimer(Linux::ITimerHandler* t,Linux::TimerInterval) override {timer=t;return kResultOk;}
-    tresult unregisterTimer(Linux::ITimerHandler*) override {timer=nullptr;return kResultOk;}
+    tresult registerTimer(Linux::ITimerHandler* t,Linux::TimerInterval) override {if(timer) child=t;else timer=t;return kResultOk;}
+    tresult unregisterTimer(Linux::ITimerHandler* t) override {if(t==child) child=nullptr;else timer=nullptr;return kResultOk;}
 };
 // Render actual meter data through a pair of components and the editor connection.
 static bool displayAnalysis(IPluginFactory* factory,HostApplication* host,IEditController* ctl,Frame& frame) {
@@ -80,13 +86,73 @@ static bool displayAnalysis(IPluginFactory* factory,HostApplication* host,IEditC
     }
     return true;
 }
-int run(IPluginFactory* factory,bool analyzer) {
+static DECLARE_UID(testProbe,0x83C38E51,0xFBBE4D46,0xADEA8284,0x3F392FF1);
+template<typename Click>
+int checkProbe(IEditController* ctl,Frame& frame,const char* dir,Click click) {
+    FUnknownPtr<IComponent> component(ctl);
+    FUnknownPtr<IAudioProcessor> audio(ctl);
+    ProcessSetup setup{kRealtime,kSample32,127,48000};
+    if(!component || !audio || audio->setupProcessing(setup)!=kResultOk) return 20;
+    auto bundle=std::filesystem::canonical(dir);
+    setenv("SC_PROBE_PATH",bundle.c_str(),1);
+    Preset p;
+    for(auto& file:std::filesystem::directory_iterator(bundle/"Contents/Resources/Bank")) {
+        if(file.path().extension()!=".scfx") continue;
+        std::ifstream f(file.path(),std::ios::binary);
+        if(!p.decode(std::string(std::istreambuf_iterator<char>(f),{}))) return 21;
+        if(p.name=="Direct - Division douce") break;
+    }
+    if(p.name!="Direct - Division douce") return 22;
+    p.automatic=true;p.macros[0]=1;
+    auto field=[](std::string value) {
+        uint32 size=value.size();
+        return std::string(reinterpret_cast<char*>(&size),4)+value;
+    };
+    float settings[]={0,1,0.5f,0};
+    std::string state="SPB1"+std::string(reinterpret_cast<char*>(settings),16)+field("Direct")+
+        field("1B7CD00654FA4D429FE01798B9FD6B20")+field(field(p.encode()));
+    MemoryStream stream(state.data(),state.size());
+    if(component->setState(&stream)!=kResultOk || component->setActive(true)!=kResultOk) return 23;
+    audio->setProcessing(true);
+    click(470,25);click(270,125);
+    if(audio->getLatencySamples()!=64) return 24;
+    click(585,24);
+    if(!frame.child) return 25;
+    frame.child->onTimer();click(585,24);
+    if(frame.child) return 26;
+    float l[127],r[127];float* buffers[]={l,r};
+    AudioBusBuffers bus;bus.numChannels=2;bus.channelBuffers32=buffers;
+    ProcessData d{};d.inputs=d.outputs=&bus;d.numInputs=d.numOutputs=1;d.numSamples=127;
+    AnalyzerBus tap;Features values{};
+    for(int k=0;k<200;++k) {
+        if(k<40) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if(k==130) click(310,75);
+        if(k==150) click(445,75);
+        for(int i=0;i<127;++i) l[i]=r[i]=0.4f*std::sin((k*127+i)*0.041);
+        if(audio->process(d)!=kResultOk) return 27;
+        if(k>=115) for(int i=0;i<127;++i) {
+            float x=0.4f*std::sin((k*127+i-64)*0.041);
+            float expected=x*(k<130?0.25f:k<150?1.f:-0.75f);
+            if(std::abs(l[i]-expected)>1e-4 || std::abs(r[i]-expected)>1e-4) {
+                std::cerr<<k<<" expected "<<expected<<" got "<<l[i]<<std::endl;return 28;
+            }
+        }
+    }
+    if(!tap.read(8,values) || std::abs(values[Quieter]-0.669)>0.02) return 29;
+    frame.timer->onTimer();
+    if(std::getenv("SCFX_PREVIEW")) std::this_thread::sleep_for(std::chrono::seconds(3));
+    click(700,20);
+    if(audio->getLatencySamples()!=0 || tap.read(8,values)) return 30;
+    audio->setProcessing(false);component->setActive(false);
+    return 0;
+}
+int run(IPluginFactory* factory,bool analyzer,const char* direct) {
     auto display=XOpenDisplay(nullptr);
     if(!display) return 77;
     Frame frame;
     auto host=owned(new HostApplication);
     IEditController* raw=nullptr;
-    if(factory->createInstance(analyzer?timox::analyzer::AnalyzerControllerUid:ControllerUid,IEditController::iid,reinterpret_cast<void**>(&raw))!=kResultOk) return 2;
+    if(factory->createInstance(direct?testProbe:analyzer?timox::analyzer::AnalyzerControllerUid:ControllerUid,IEditController::iid,reinterpret_cast<void**>(&raw))!=kResultOk) return 2;
     auto ctl=owned(raw);
     if(ctl->initialize(host)!=kResultOk) return 3;
     auto view=owned(ctl->createView(ViewType::kEditor));
@@ -108,7 +174,9 @@ int run(IPluginFactory* factory,bool analyzer) {
         }
         XSync(display,False);frame.timer->onTimer();
     };
-    if(analyzer) {
+    if(direct) {
+        int result=checkProbe(ctl,frame,direct,click);if(result) return result;
+    } else if(analyzer) {
         click(105,90);click(200,401);
         if(ctl->getParamNormalized(0)!=1./7 || ctl->getParamNormalized(3)!=0.125) return 11;
         if(!displayAnalysis(factory,host,ctl,frame)) return 12;
@@ -128,13 +196,13 @@ int run(IPluginFactory* factory,bool analyzer) {
     return frame.timer?10:0;
 }
 int main(int argc,char** argv){
-    if(argc!=2 && argc!=3) return 1;
+    if(argc<2 || argc>4) return 1;
     auto h=dlopen(argv[1],RTLD_NOW|RTLD_LOCAL);
     if(!h || !reinterpret_cast<bool(*)(void*)>(dlsym(h,"ModuleEntry"))(h)) return 1;
     int result;
     {
         auto factory=owned(reinterpret_cast<IPluginFactory*(*)()>(dlsym(h,"GetPluginFactory"))());
-        result=run(factory,argc==3);
+        result=run(factory,argc==3,argc==4?argv[3]:nullptr);
     }
     reinterpret_cast<bool(*)()>(dlsym(h,"ModuleExit"))();
     dlclose(h);

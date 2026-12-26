@@ -124,12 +124,15 @@ class View final : public ui::Panel {
                 first=0;
                 try {
                     paths=Module::getModulePaths();
-                    if(auto extra=std::getenv("SC_PROBE_PATH")) paths.emplace_back(extra);
                     paths.erase(std::remove_if(paths.begin(),paths.end(),[](const auto& path){
                         return path.find("Timox SC Probe.vst3")!=std::string::npos;
                     }),paths.end());
                     std::sort(paths.begin(),paths.end());
                     paths.erase(std::unique(paths.begin(),paths.end()),paths.end());
+                    if(auto extra=std::getenv("SC_PROBE_PATH"); extra && *extra) {
+                        paths.erase(std::remove(paths.begin(),paths.end(),extra),paths.end());
+                        paths.insert(paths.begin(),extra);
+                    }
                 } catch(...) {paths.clear();}
             }
         } else if(choosing) {
