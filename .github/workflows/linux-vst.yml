@@ -1,0 +1,37 @@
+name: Linux VST3 and Debian packages
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    container: debian:bookworm
+    timeout-minutes: 60
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      QTWEBENGINE_DISABLE_SANDBOX: 1
+      SCFX_JOBS: 3
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates build-essential cmake ninja-build python3 pkg-config libx11-dev libcairo2-dev supercollider-language xvfb xauth
+      - uses: actions/checkout@v4
+      - name: Build and test under X11
+        run: xvfb-run -a bash linux/build.sh
+      - name: Build and install packages
+        shell: bash
+        run: |
+          base=$(sed -n 's/^project(TimoxScFx VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          export SCFX_DEB_VERSION="$base~probe.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          bash linux/deb.sh "$PWD/debs"
+          dpkg -i debs/*.deb
+          sc-probe "/usr/lib/vst3/Timox SC Analyzer.vst3" 1=0.25 > /tmp/check.csv
+          grep '^in,0,1,0.25' /tmp/check.csv
+          build/linux/plugins/scfx_linux_analyzer /usr/lib/vst3/*Analyzer*/Contents/x*/*.so /usr/lib/vst3/*Direct*/Contents/x*/*.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: timox-sc-vst3-amd64
+          path: debs/

@@ -260,10 +260,34 @@ int runEditorTest(int argc,wchar_t** argv) {
     SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(204,EN_CHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,204)));
     if (caption(244).find(L"Line 1")==std::wstring::npos) return 39;
     language(1); // Existing functional assertions below exercise the French presentation.
+    SendDlgItemMessageW(dlg,275,BM_CLICK,0,0);
+    if (!IsWindowVisible(GetDlgItem(dlg,353)) && !(GetWindowLongPtrW(GetDlgItem(dlg,353),GWL_STYLE)&WS_VISIBLE)) return 45;
+    if (SendDlgItemMessageW(dlg,353,CB_GETCOUNT,0,0)!=timox::scfx::SourceCount) return 46;
+    if (SendDlgItemMessageW(dlg,370,CB_GETCOUNT,0,0)!=9) return 49;
+    for(int bus:{1,0}) {
+        SendDlgItemMessageW(dlg,370,CB_SETCURSEL,bus,0);
+        SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(370,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,370)));
+        if(SendDlgItemMessageW(dlg,353,CB_GETCURSEL,0,0)!=timox::scfx::Envelope) return 50;
+    }
+    SendDlgItemMessageW(dlg,353,CB_SETCURSEL,timox::scfx::Sine,0);
+    SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(353,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,353)));
+    SendDlgItemMessageW(dlg,367,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,357,TBM_GETPOS,0,0)!=50) return 47;
+    SendDlgItemMessageW(dlg,366,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,353,CB_GETCURSEL,0,0)!=0) return 48;
+    SendDlgItemMessageW(dlg,270,BM_CLICK,0,0);
     // Top tabs: each one shows its own controls only; Principal comes back as it was.
     auto visible=[&](int id){return (GetWindowLongPtrW(GetDlgItem(dlg,id),GWL_STYLE)&WS_VISIBLE)!=0;};
     if (!GetDlgItem(dlg,270) || !GetDlgItem(dlg,271) || !GetDlgItem(dlg,272) || !visible(204) || visible(208) || visible(201)) return 20;
+    if (!visible(340) || !visible(343) || SendDlgItemMessageW(dlg,340,CB_GETCOUNT,0,0)<2) return 41;
+    SendDlgItemMessageW(dlg,340,CB_SETCURSEL,0,0);
+    const auto before=caption(204);
+    SendDlgItemMessageW(dlg,342,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,340,CB_GETCURSEL,0,0)!=1 || caption(204)!=before) return 42;
+    SendDlgItemMessageW(dlg,341,BM_CLICK,0,0);
+    if (SendDlgItemMessageW(dlg,340,CB_GETCURSEL,0,0)!=0) return 43;
     SendDlgItemMessageW(dlg,271,BM_CLICK,0,0);
+    if (visible(340) || visible(343)) return 44;
     if (!visible(201) || !visible(293) || visible(204) || visible(284)) return 21;
     SendDlgItemMessageW(dlg,281,BM_CLICK,0,0);
     if (!visible(284) || !visible(287) || visible(293)) return 21;

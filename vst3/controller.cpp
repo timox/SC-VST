@@ -1,5 +1,9 @@
+#include "../dsp/AnalyzerBus.h"
 #include "controller.h"
 #include "ids.h"
+#ifdef __linux__
+#include "../linux/Editor.h"
+#else
 #if SCFX_EMBEDDED_SC
 #include "../direct/DspSheet.h"
 #include "../direct/EditorGraphics.h"
@@ -105,6 +109,7 @@ class Editor final : public CPluginView {
                 if (selected->read(preset)) put(294,summary(preset));
             }
         } else if (top==2) scReport();
+        else if(top==4) modulationPage();
         pendingDelete.clear(); put(292,"");
 #if SCFX_ROUTING
         keys[0].clear();keys[1].clear();refreshPorts();
@@ -119,7 +124,7 @@ class Editor final : public CPluginView {
     // Top tab: 0 Principal, 1 Presets, 2 SC, 3 TimoxVasio (TimoxVasio SC FX only).
     std::atomic<int> top{0};
     void showP(int id,bool on) { show(id,on && top==0); }
-    static constexpr int principalIds[]={230,233,234,209,245,206,251,231,235
+    static constexpr int principalIds[]={340,341,342,343,230,233,234,209,245,206,251,231,235
 #if SCFX_ROUTING
         ,263,264,266,213,214,215,265
 #endif
@@ -134,7 +139,13 @@ class Editor final : public CPluginView {
 #endif
     bool managing=false, scLive=false, testing=false;
     std::string scState, scMeter, scMessage;
+    AnalyzerBus monitor;
+    unsigned target=0;
     void switchTop(int next) {
+        for(int id=350;id<=370;++id) show(id,next==4);
+        for(int id=400;id<=416;++id) show(id,false);
+        for(int id=430;id<=445;++id) show(id,next==4);
+        if(next==4) SetTimer(panel,2,65,nullptr); else KillTimer(panel,2);
         top=next;
         for (int id:principalIds) show(id,false);
         for (int id:dynamicIds) show(id,false);
@@ -154,6 +165,8 @@ class Editor final : public CPluginView {
         }
         if (next==1) {if (managing) fillManager(ctl->preset.name); else presetInfo();}
         if (next==2) scReport();
+        if (next==4) modulationPage();
+        InvalidateRect(GetDlgItem(panel,275),nullptr,FALSE);
         for (int id=270;id<=273;++id) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
     }
     // ---- Presets
@@ -382,10 +395,10 @@ class Editor final : public CPluginView {
         GetObjectW(reinterpret_cast<HFONT>(SendMessageW(panel,WM_GETFONT,0,0)),sizeof(font),&font);
         font.lfWeight=FW_BOLD; font.lfHeight=font.lfHeight*5/4;
         heading=CreateFontIndirectW(&font);
-        for (auto id:{250,251,235,300,310}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
+        for (auto id:{250,251,235,300,310,350,351,364}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
         // Themed drop-down lists and check boxes ignore WM_CTLCOLOR* and stay light on the dark panel
         // (the white IN/OUT selectors): they are drawn unthemed, with the panel colours.
-        for (auto id:{201,207,213,214,237,274}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
+        for (auto id:{201,207,213,214,237,274,340,353,361,370}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
         HWND declaredList=GetDlgItem(panel,320);
         ListView_SetExtendedListViewStyle(declaredList,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         ListView_SetBkColor(declaredList,graphics::surface);ListView_SetTextBkColor(declaredList,graphics::surface);ListView_SetTextColor(declaredList,graphics::ink);
@@ -620,7 +633,134 @@ class Editor final : public CPluginView {
         if (next!=234) showP(232,next!=233);
         for(auto id:{230,233,234}) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
     }
+    std::string sourceName(unsigned i) const {
+        static constexpr const char* fr[]={"Aucune","Enveloppe","Graves","Médiums","Aigus","Attaques","Hauteur","Brillance","LFO sinus","Séquence","Aléatoire",
+        "Écart spectral","Gain +","Perte","Plus large","Plus étroit","Crêtes +","Crêtes −","Aigus ajoutés"};
+        static constexpr const char* en[]={"Off","Envelope","Bass","Mids","Treble","Transients","Pitch","Brightness","Sine LFO","Sequence","Random",
+        "Spectral change","Gain","Loss","Wider","Narrower","More crest","Less crest","Added highs"};
+        return french?fr[i]:en[i];
+    }
+    std::string targetName(unsigned i) const {return i?ctl->macroTitle(i-1):"Dry/Wet";}
+    void refreshMeters() {
+        for(unsigned i=0;i<targetCount;++i)
+            if(!i || !ctl->macroNames[i-1].empty()) InvalidateRect(GetDlgItem(panel,400+i),nullptr,FALSE);
+        const auto& r=ctl->preset.modulation.routes[target];
+        auto bus=ctl->preset.modulation.bus[target];
+        Features signal{};
+        if(bus && (r.source>=Sine && r.source<ColorChange))
+            putIfChanged(368,french?"Cette source utilise le tempo. Choisissez une mesure audio pour écouter le bus.":
+                "This source uses tempo. Select an audio feature to follow the bus.");
+        else if(bus) {
+            const bool activeBus=monitor.read(bus,signal);
+            const auto label=std::string("Analyzer ")+char('A'+bus-1);
+            putIfChanged(368,label+(activeBus?(french?"   ·   connecté":"   ·   connected"):
+                (french?"   ·   en attente de la piste source":"   ·   waiting for source track")));
+        } else putIfChanged(368,french?"Entrée locale. Sélectionnez Analyzer A à H pour suivre une autre piste.":
+            "Local input. Select Analyzer A to H to follow another track.");
+        const double base=ctl->getParamNormalized(target);
+        auto displayValue=[&](double v){
+            std::ostringstream s;
+            s.precision(4);
+            if(target) s<<ctl->normalizedParamToPlain(target,v);
+            else s<<std::lround(100*v)<<" %";
+            return s.str();
+        };
+        putIfChanged(351,targetName(target)+"     "+displayValue(base)+"   →   "+displayValue(scLive && r.source?ctl->levels[target]:base));
+    }
+    void modLabels() {
+        const auto& m=ctl->preset.modulation;
+        const auto& r=m.routes[target];
+        put(354,(french?"Profondeur     ":"Depth     ")+std::string(r.depth>100?"+":"")+std::to_string(int(r.depth)-100)+" %");
+        put(355,(french?"Attaque   ":"Attack   ")+std::to_string(r.attack)+" ms");
+        put(356,(french?"Relâchement   ":"Release   ")+std::to_string(5*r.release)+" ms");
+        put(362,(french?"BPM de secours   ":"Fallback BPM   ")+std::to_string(m.bpm));
+        refreshMeters();
+    }
+    void modulationPage() {
+        const bool old=filling; filling=true;
+        const auto& m=ctl->preset.modulation;
+        if(target && ctl->macroNames[target-1].empty()) target=0;
+        for(unsigned i=0;i<targetCount;++i) {
+            show(400+i,!i || !ctl->macroNames[i-1].empty());
+            put(400+i,targetName(i));
+        }
+        const auto& r=m.routes[target];
+        for(int id:{353,361,370}) SendDlgItemMessageW(panel,id,CB_RESETCONTENT,0,0);
+        SendDlgItemMessageW(panel,370,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(french?L"Entrée locale":L"Local input"));
+        for(unsigned i=0;i<analyzerCount;++i) {
+            auto label=std::wstring(L"Analyzer ")+wchar_t('A'+i);
+            SendDlgItemMessageW(panel,370,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+        }
+        SendDlgItemMessageW(panel,370,CB_SETCURSEL,m.bus[target],0);
+        for(unsigned i=0;i<SourceCount;++i)
+            SendDlgItemMessageW(panel,353,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(sourceName(i)).c_str()));
+        for(auto length:{L"4",L"2",L"1",L"1/2",L"1/4"})
+            SendDlgItemMessageW(panel,361,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(length));
+        SendDlgItemMessageW(panel,353,CB_SETCURSEL,r.source,0);
+        SendDlgItemMessageW(panel,361,CB_SETCURSEL,r.rate,0);
+        auto set=[&](int id,int lo,int hi,int value){
+            SendDlgItemMessageW(panel,id,TBM_SETRANGE,FALSE,MAKELONG(lo,hi));
+            SendDlgItemMessageW(panel,id,TBM_SETPOS,TRUE,value);
+        };
+        set(357,0,200,r.depth);set(358,0,100,r.attack);set(359,0,200,r.release);set(363,40,240,m.bpm);
+        put(350,french?"Cibles   /   modulation":"Targets   /   modulation");
+        put(360,french?"Cycle en temps":"Cycle in beats");
+        put(364,french?"Séquence partagée    /    16 pas":"Shared sequence    /    16 steps");
+        put(365,french?"Choisissez Séquence comme source. Cliquez sur un pas pour régler son niveau de 0 à 100 %.":
+            "Select Sequence as the source. Click a step to cycle its level from 0 to 100%.");
+        put(366,french?"Retirer la source":"Remove source");
+        put(367,french?"Inverser la profondeur":"Invert depth");
+        put(369,french?"Trait orange   ·   base       Barre verte   ·   sortie":"Orange tick   ·   base       Green bar   ·   output");
+        modLabels();
+        for(int i=430;i<=445;++i) InvalidateRect(GetDlgItem(panel,i),nullptr,FALSE);
+        filling=old;
+    }
+    void modChange(int id) {
+        if(id>=400 && id<=416) {target=id-400;modulationPage();return;}
+        auto& m=ctl->preset.modulation;
+        auto& r=m.routes[target];
+        const auto pos=[&](){return static_cast<uint8_t>(SendDlgItemMessageW(panel,id,TBM_GETPOS,0,0));};
+        if(id==353 || id==361 || id==370) {
+            auto index=SendDlgItemMessageW(panel,id,CB_GETCURSEL,0,0);
+            if(index==CB_ERR) return;
+            if(id==370) {
+                m.bus[target]=static_cast<uint8_t>(index);
+                if(index && (r.source==Off || (r.source>=Sine && r.source<ColorChange))) r.source=Envelope;
+                if(!index && r.source>=ColorChange) r.source=Envelope;
+            } else if(id==353) {
+                r.source=static_cast<uint8_t>(index);
+                if(r.source>=ColorChange && !m.bus[target]) m.bus[target]=2;
+            } else r.rate=static_cast<uint8_t>(index);
+        } else if(id==357) r.depth=pos();
+        else if(id==358) r.attack=pos();
+        else if(id==359) r.release=pos();
+        else if(id==363) m.bpm=pos();
+        else if(id==366) r.source=Off;
+        else if(id==367) r.depth=200-r.depth;
+        else if(id>=430 && id<=445) {
+            auto& step=m.steps[id-430];
+            step=(step+1)%5;
+            InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
+        } else return;
+        capture();ctl->command("settings");
+        if(id==353 || id==366 || id==367 || id==370) modulationPage(); else modLabels();
+    }
+
     void draw(const DRAWITEMSTRUCT& d) {
+        if(d.CtlID==275) {graphics::button(d,top==4);return;}
+        if(d.CtlID>=400 && d.CtlID<=416) {
+            unsigned i=d.CtlID-400;
+            auto route=ctl->preset.modulation.routes[i];
+            const double base=ctl->getParamNormalized(i);
+            auto bus=ctl->preset.modulation.bus[i];
+            auto prefix=bus && route.source && (route.source<Sine || route.source>=ColorChange)?std::string(1,char('A'+bus-1))+" · ":"";
+            graphics::modRow(d,wide(targetName(i)),wide(prefix+sourceName(route.source)),target==i,route.source!=0,
+                base,scLive && route.source?ctl->levels[i]:base);
+            return;
+        }
+        if(d.CtlID>=430 && d.CtlID<=445) {
+            graphics::step(d,ctl->preset.modulation.steps[d.CtlID-430]);return;
+        }
         if (d.CtlID>=270 && d.CtlID<=273) {
             graphics::button(d,static_cast<int>(d.CtlID)-270==top);
             if (d.CtlID==272) {
@@ -636,7 +776,7 @@ class Editor final : public CPluginView {
             return;
         }
         if (d.CtlID!=231) {
-            graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==209 || d.CtlID==332 || (d.CtlID==302 && testing));
+            graphics::button(d,d.CtlID==static_cast<unsigned>(tab) || d.CtlID==343 || d.CtlID==209 || d.CtlID==332 || (d.CtlID==302 && testing));
             return;
         }
         std::vector<std::wstring> labels;
@@ -679,6 +819,10 @@ class Editor final : public CPluginView {
         auto code=ctl->preset.code;
         for (size_t i=0;(i=code.find('\n',i))!=code.npos;++i)
             if (!i || code[i-1]!='\r') {code.insert(i,1,'\r'); ++i;}
+        auto quick=GetDlgItem(panel,340);
+        auto index=SendMessageW(quick,CB_FINDSTRINGEXACT,-1,reinterpret_cast<LPARAM>(wide(ctl->preset.name).c_str()));
+        SendMessageW(quick,CB_SETCURSEL,index,0);
+        EnableWindow(GetDlgItem(panel,343),index!=CB_ERR);
         put(201,ctl->preset.name); put(204,code); put(205,ctl->preset.notes);
         CheckDlgButton(panel,207,ctl->preset.automatic?BST_CHECKED:BST_UNCHECKED);
 #if SCFX_EMBEDDED_SC
@@ -778,10 +922,13 @@ class Editor final : public CPluginView {
     void showOverview() {}
 #endif
     void list() {
-        SendDlgItemMessageW(panel,201,CB_RESETCONTENT,0,0);
         scan();
-        for (const auto& item:stored)
-            SendDlgItemMessageW(panel,201,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(item.name).c_str()));
+        for (int id:{201,340}) {
+            SendDlgItemMessageW(panel,id,CB_RESETCONTENT,0,0);
+            for (const auto& item:stored)
+                SendDlgItemMessageW(panel,id,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(item.name).c_str()));
+        }
+        SendDlgItemMessageW(panel,340,CB_SETDROPPEDWIDTH,420,0);
         display();
     }
     void action(int id) {
@@ -812,9 +959,9 @@ class Editor final : public CPluginView {
             write(ctl->preset);
             list();
             if (top==1 && !managing) presetInfo();
-        } else if (id==202) {
+        } else if (id==202 || id==343) {
             scan();
-            const auto* selected=find(ctl->preset.name);
+            const auto* selected=find(id==343 ? text(panel,340) : ctl->preset.name);
             if (!selected || !selected->read(ctl->preset)) {put(211,tr("Preset introuvable."));return;}
             ctl->beginEdit(kWet); ctl->setParamNormalized(kWet,ctl->preset.wet);
             ctl->performEdit(kWet,ctl->preset.wet); ctl->endEdit(kWet);
@@ -824,7 +971,13 @@ class Editor final : public CPluginView {
                 ctl->performEdit(i+1,ctl->preset.macros[i]); ctl->endEdit(i+1);
             }
 #endif
+            macroPage=0;
             display();
+            if (id==343) {
+                if (testing) {testing=false; put(302,tr("Signal de test 440 Hz"));}
+                ctl->command("start");
+                return;
+            }
             if (top==1 && !managing) presetInfo();
         }
 #if SCFX_EMBEDDED_SC
@@ -871,7 +1024,7 @@ class Editor final : public CPluginView {
             const auto macro=id>=220 && id<224?self->slotMacro(id-220):kMacroCount;
             const bool linked=self->tab==234 && macro<kMacroCount &&
                 std::find(self->selectedControls.begin(),self->selectedControls.end(),self->ctl->macroNames[macro])!=self->selectedControls.end();
-            SetTextColor(dc,linked || id==235 || id==236 || id==250 || id==300 || id==310 || id==263?graphics::accent:graphics::ink);
+            SetTextColor(dc,linked || id==235 || id==236 || id==250 || id==300 || id==310 || id==350 || id==351 || id==364 || id==263?graphics::accent:graphics::ink);
             return reinterpret_cast<INT_PTR>(field?self->edit:self->bg);
         }
         if (m==WM_DRAWITEM) {self->draw(*reinterpret_cast<DRAWITEMSTRUCT*>(l));return TRUE;}
@@ -881,7 +1034,7 @@ class Editor final : public CPluginView {
                 self->readArgument();return TRUE;
             }
             if (nm->idFrom==320 && nm->code==LVN_ITEMCHANGED) {self->readDeclaration();return TRUE;}
-            if (nm->code==NM_CUSTOMDRAW && (nm->idFrom==206 || (nm->idFrom>=216 && nm->idFrom<=219))) {
+            if (nm->code==NM_CUSTOMDRAW && (nm->idFrom==206 || (nm->idFrom>=357 && nm->idFrom<=359) || nm->idFrom==363 || (nm->idFrom>=216 && nm->idFrom<=219))) {
                 SetWindowLongPtrW(hwnd,DWLP_MSGRESULT,graphics::slider(*reinterpret_cast<NMCUSTOMDRAW*>(l)));return TRUE;
             }
         }
@@ -890,6 +1043,28 @@ class Editor final : public CPluginView {
         try {
             if (m==WM_COMMAND) {
                 int id=LOWORD(w);
+                if(id==275 && HIWORD(w)==BN_CLICKED) { self->switchTop(4);return TRUE; }
+                if(self->top==4 && id>=350 && id<=445) {
+                    if((id==353 || id==361 || id==370)?HIWORD(w)==CBN_SELCHANGE:HIWORD(w)==BN_CLICKED)
+                        self->modChange(id);
+                    return TRUE;
+                }
+                if (id==340 && HIWORD(w)==CBN_SELCHANGE) {
+                    EnableWindow(GetDlgItem(hwnd,343),TRUE);
+                    return TRUE;
+                }
+                if ((id==341 || id==342) && HIWORD(w)==BN_CLICKED) {
+                    auto combo=GetDlgItem(hwnd,340);
+                    const auto count=SendMessageW(combo,CB_GETCOUNT,0,0);
+                    if (count>0) {
+                        auto index=SendMessageW(combo,CB_GETCURSEL,0,0);
+                        if (index==CB_ERR) index=id==341 ? 0 : -1;
+                        SendMessageW(combo,CB_SETCURSEL,(index+count+(id==341?-1:1))%count,0);
+                        EnableWindow(GetDlgItem(hwnd,343),TRUE);
+                    }
+                    return TRUE;
+                }
+                if (id==343 && HIWORD(w)==BN_CLICKED) {self->action(id);return TRUE;}
                 if (id==274 && HIWORD(w)==CBN_SELCHANGE) {self->changeLanguage();return TRUE;}
 #if SCFX_EMBEDDED_SC
                 if (id==240 && HIWORD(w)==BN_CLICKED) {
@@ -967,6 +1142,7 @@ class Editor final : public CPluginView {
                 ParamID parameter=kWet;
 #if SCFX_EMBEDDED_SC
                 const int id=GetDlgCtrlID(slider);
+                if ((id>=357 && id<=359) || id==363) {self->modChange(id);return TRUE;}
                 if (id>=216 && id<=219) {
                     const auto macro=self->slotMacro(id-216);
                     if (macro>=kMacroCount) return FALSE;
@@ -980,6 +1156,13 @@ class Editor final : public CPluginView {
                 self->showMacros();
 #endif
             } else if (m==WM_TIMER) {
+                if(w==2) {
+                    if(self->top==4) {
+                        self->ctl->sendMessageID("mod-levels");
+                        self->refreshMeters();
+                    }
+                    return TRUE;
+                }
 #if SCFX_ROUTING
                 // Also while a list is open: opening it asks the relay for a fresh list (route-refresh),
                 // whose answer replaces the open entries. refreshPorts() touches the lists only when the
@@ -1056,6 +1239,7 @@ public:
     }
 };
 }
+#endif
 #if SCFX_EMBEDDED_SC
 void Controller::updateMacroNames() {
     auto names=argumentLabels(preset.code);
@@ -1114,6 +1298,13 @@ IPlugView* PLUGIN_API Controller::createView(FIDString view) {
 }
 #if SCFX_EMBEDDED_SC
 tresult PLUGIN_API Controller::notify(IMessage* msg) {
+    if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"mod-levels")) {
+        const void* data=nullptr; uint32 size=0;
+        if (msg->getAttributes()->getBinary("values",data,size)!=kResultOk || !data || size!=sizeof levels) return kResultFalse;
+        std::memcpy(levels.data(),data,sizeof levels);
+        for(auto& value:levels) if(!(value>=0 && value<=1)) value=0;
+        return kResultOk;
+    }
     if (msg && msg->getMessageID() && !std::strcmp(msg->getMessageID(),"direct-status")) {
         const void* data=nullptr; uint32 size=0;
         if (msg->getAttributes()->getBinary("text",data,size)!=kResultOk || !data || size>16384) return kResultFalse;

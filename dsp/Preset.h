@@ -1,6 +1,6 @@
 #pragma once
 #include <cstdint>
-#include "Macros.h"
+#include "Modulation.h"
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -15,6 +15,7 @@ struct Preset {
     bool automatic = false;
     std::array<float,kMacroCount> macros{};
     float wet = 1.f;
+    Modulation modulation;
     static constexpr size_t limit = 131072;
     std::string encode() const {
         std::string bytes = "SCF1";
@@ -24,6 +25,13 @@ struct Preset {
             uint32_t length = static_cast<uint32_t>(field->size());
             bytes.append(reinterpret_cast<const char*>(&length), sizeof length);
             bytes += *field;
+        }
+        // Preserve the exact old format when no modulation settings were edited.
+        const Modulation defaults;
+        if (std::memcmp(&modulation,&defaults,sizeof modulation)!=0) {
+            const bool linked=modulation.bus!=defaults.bus;
+            bytes+=linked?"MOD2":"MOD1";
+            bytes.append(reinterpret_cast<const char*>(&modulation),linked?sizeof modulation:legacyModBytes);
         }
         // MAC1 keeps presets that only use the first four macros readable by older releases.
         const auto used=[&](auto first){return std::any_of(first,macros.end(),[](float v){return v!=0.f;});};
@@ -54,6 +62,14 @@ struct Preset {
             field->assign(bytes.substr(0,length));
             bytes.remove_prefix(length);
             if (field->find('\0')!=std::string::npos) return false;
+        }
+        if (bytes.substr(0,4)=="MOD1" || bytes.substr(0,4)=="MOD2") {
+            const auto n=bytes[3]=='2'?sizeof p.modulation:legacyModBytes;
+            bytes.remove_prefix(4);
+            if (bytes.size()<n) return false;
+            std::memcpy(&p.modulation,bytes.data(),n);
+            if (!p.modulation.valid()) return false;
+            bytes.remove_prefix(n);
         }
         if (!bytes.empty()) {
             if (bytes.size()<4) return false;

@@ -37,6 +37,7 @@ inline constexpr UiCaption uiCaptions[]={
     {242,"Sortie du compilateur"},
     {243,"Notes d’écoute"},
     {209,"Évaluer le code"},
+    {343,"Charger et jouer"},
     {245,"Dry/Wet"},
     {251,"Profil des réglages"},
     {252,"◀"},
