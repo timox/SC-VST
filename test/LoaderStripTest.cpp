@@ -34,7 +34,7 @@ int main() {
     strip.process(in.data(), out.data(), frames, false, [](float**, float**) { return false; });
     for (unsigned i = 0; i < frames * 2; ++i) check(out[i] == in[i]);
     check(strip.failures() == 1);
-    strip.process(in.data(), out.data(), frames, false, [](float** src, float** dst) {
+    strip.process(in.data(), out.data(), frames, false, [&](float** src, float** dst) {
         for (int ch = 0; ch < 2; ++ch) for (unsigned f = 0; f < frames; ++f) dst[ch][f] = src[ch][f];
         dst[0][3] = std::numeric_limits<float>::quiet_NaN();
         dst[1][4] = std::numeric_limits<float>::infinity();
