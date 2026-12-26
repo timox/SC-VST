@@ -60,7 +60,7 @@ int run(IPluginFactory* factory) {
     if(ctl->getParamNormalized(1)!=0.5) return 7;
     click(573,149);
     if(ctl->getParamNormalized(1)!=0.25) return 8;
-    click(480,30);click(90,200);click(665,125);click(730,245);click(375,510);
+    click(480,30);click(90,200);click(665,125);click(730,245);click(375,510);click(458,580);
     if(ctl->getParamNormalized(1)!=0.25) return 9;
     if(std::getenv("SCFX_PREVIEW")) std::this_thread::sleep_for(std::chrono::seconds(2));
     XFree(children);

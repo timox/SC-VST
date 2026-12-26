@@ -52,6 +52,14 @@ Engine::Engine(double rate, const std::filesystem::path& definition, const std::
 void Engine::process(float* const* input, float* const* output, int frames, float wet,const std::array<float,kMacroCount>& macros, Transport transport, ModExchange& exchange) noexcept {
     const auto start=std::chrono::steady_clock::now();
     exchange.read(revision,settings);
+    BusValues external{};
+    unsigned seen=0;
+    for(auto number:settings.bus) {
+        if(number && !(seen&(1u<<number))) {
+            inputBus.read(number,external[number]);
+            seen|=1u<<number;
+        }
+    }
     ModValues base{};
     base[0]=wet;
     std::copy(macros.begin(),macros.end(),base.begin()+1);
@@ -71,7 +79,7 @@ void Engine::process(float* const* input, float* const* output, int frames, floa
             std::copy_n(dry[ch].data(), latency, world->mAudioBus + (2 + ch) * latency);
             world->mAudioBusTouched[2 + ch] = world->mBufCounter;
         }
-        const auto values=modulator.process(settings,dry,sampleRate,world->mControlBus+kMacroCount,base);
+        const auto values=modulator.process(settings,dry,sampleRate,world->mControlBus+kMacroCount,base,&external);
         wetFrom=wetActive?wetTo:wet;
         wetTo=values[0];
         wetActive=settings.routes[0].source!=Off;

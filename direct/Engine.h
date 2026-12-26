@@ -1,4 +1,5 @@
 #pragma once
+#include "../dsp/AnalyzerBus.h"
 #include "../direct/Transport.h"
 #include "../dsp/Modulation.h"
 #include "MacroRanges.h"
@@ -31,6 +32,7 @@ private:
     Modulation settings;
     unsigned revision=0;
     Modulator modulator;
+    AnalyzerBus inputBus;
     float wetFrom=1.f, wetTo=1.f;
     bool wetActive=false;
     int position = 0;

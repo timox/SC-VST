@@ -1,4 +1,5 @@
 #pragma once
+#include "../dsp/AnalyzerBus.h"
 #include "Bank.h"
 #include "../vst3/state.h"
 #include "public.sdk/source/common/pluginview.h"
@@ -16,18 +17,21 @@ namespace {
 // All X11 and controller calls stay on the host's UI run loop.
 class Editor final : public CPluginView, public Linux::ITimerHandler {
     IPtr<Controller> ctl;
+    AnalyzerBus monitor;
     FUnknownPtr<Linux::IRunLoop> loop;
     Display* display=nullptr;
     Window window=0;
     cairo_surface_t* surface=nullptr;
     cairo_t* dc=nullptr;
+    bool differences=false;
     int first=0, selected=0, drag=-1, ticks=0;
     bool modulation=false;
     static constexpr int width=960,height=640,rows=16;
     static constexpr int bg=0x10151e,card=0x192331,track=0x344356,ink=0xeaf0f6,
                          muted=0xa3b6c8,mint=0x65e3c2,amber=0xffbc75,focus=0x204844;
     static constexpr const char* names[]={"Aucune","Enveloppe","Graves","Médiums","Aigus","Attaques",
-        "Hauteur","Brillance","LFO sinus","Séquence","Aléatoire"};
+        "Hauteur","Brillance","LFO sinus","Séquence","Aléatoire",
+        "Écart spectral","Gain +","Perte","Plus large","Plus étroit","Crêtes +","Crêtes −","Aigus ajoutés"};
     void color(int c) {
         cairo_set_source_rgb(dc,((c>>16)&255)/255.,((c>>8)&255)/255.,(c&255)/255.);
     }
@@ -102,8 +106,12 @@ class Editor final : public CPluginView, public Linux::ITimerHandler {
             auto r=m.routes[selected];
             text(340,92,title(selected),ink,19,360);
             text(736,92,"Base",amber,13);text(810,92,"Modulée",mint,13);
-            for(int i=0;i<SourceCount;++i)
-                button(340+i%4*146,112+i/4*36,138,names[i],r.source==i);
+            for(int i=0;i<(differences?SourceCount-ColorChange:int(ColorChange));++i) {
+                int s=i+(differences?ColorChange:0);
+                button(340+i%4*146,112+i/4*36,138,names[s],r.source==s);
+            }
+            button(778,184,138,differences?"← Mesures":"Écarts →",differences);
+            if(differences) text(344,204,"Exemple   /   Avant A, après B avec référence A",muted,13);
             auto slider=[&](int y,const char* label,double pos,const std::string& value){
                 text(340,y+4,label);bar(498,y-3,300,pos,pos);text(822,y+4,value,mint);
             };
@@ -121,7 +129,14 @@ class Editor final : public CPluginView, public Linux::ITimerHandler {
                 box(x,537-m.steps[i]*16,32,m.steps[i]*16,mint);
                 text(x+6,558,std::to_string(i+1),i%4?muted:ink,12);
             }
-            text(340,589,"Cliquez dans les colonnes pour dessiner la séquence.",muted,13);
+            auto bus=m.bus[selected];
+            button(340,565,94,"Locale",!bus);
+            for(unsigned k=1;k<=analyzerCount;++k)
+                button(440+int(k-1)*60,565,54,std::string(1,char('A'+k-1)),bus==k);
+            Features signal{};
+            if(bus) text(34,597,std::string("Analyzer ")+char('A'+bus-1)+((r.source>=Sine && r.source<ColorChange)?
+                "   /   tempo local":monitor.read(bus,signal)?"   /   connecté":"   /   en attente"),mint,13);
+            else text(34,597,"Source locale ou bus Analyzer A à H",muted,13);
         }
         auto msg=ctl->status;
         std::replace(msg.begin(),msg.end(),'\n',' ');
@@ -170,6 +185,7 @@ class Editor final : public CPluginView, public Linux::ITimerHandler {
         if(x>=18 && x<300 && y>=106) {
             if(modulation) {
                 if((y-106)/28<=count()) selected=(y-106)/28;
+                differences=ctl->preset.modulation.routes[selected].source>=ColorChange;
             } else if((y-106)/30<rows && first+(y-106)/30<int(bank.size())) {
                 ctl->preset=bank[first+(y-106)/30].preset;
                 ctl->preset.automatic=true;
@@ -189,9 +205,18 @@ class Editor final : public CPluginView, public Linux::ITimerHandler {
             return;
         }
         auto& r=ctl->preset.modulation.routes[selected];
-        if(x>=340 && x<924 && y>=112 && y<220) {
+        if(x>=340 && x<920 && y>=565 && y<595) {
+            auto& bus=ctl->preset.modulation.bus[selected];
+            bus=x<440?0:1+(x-440)/60;
+            if(bus && (r.source==Off || (r.source>=Sine && r.source<ColorChange))) r.source=Envelope;
+            if(!bus && r.source>=ColorChange) {r.source=Envelope;differences=false;}
+        } else if(x>=340 && x<924 && y>=112 && y<220) {
             const int s=(y-112)/36*4+(x-340)/146;
-            if(s<SourceCount) r.source=s;
+            if(s==11) {differences=!differences;return;}
+            if(differences && s>=8) return;
+            r.source=s+(differences?ColorChange:0);
+            auto& bus=ctl->preset.modulation.bus[selected];
+            if(differences && !bus) bus=2;
         } else if(y>=384 && y<414 && x>=498 && x<918) r.rate=(x-498)/84;
         else if(y>=229 && y<377 && x>=486 && x<=810) drag=20+(y-229)/37;
         else if(y>=472 && y<=537 && x>=340 && x<916) drag=24;

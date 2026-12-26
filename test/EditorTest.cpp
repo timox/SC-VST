@@ -263,6 +263,12 @@ int runEditorTest(int argc,wchar_t** argv) {
     SendDlgItemMessageW(dlg,275,BM_CLICK,0,0);
     if (!IsWindowVisible(GetDlgItem(dlg,353)) && !(GetWindowLongPtrW(GetDlgItem(dlg,353),GWL_STYLE)&WS_VISIBLE)) return 45;
     if (SendDlgItemMessageW(dlg,353,CB_GETCOUNT,0,0)!=timox::scfx::SourceCount) return 46;
+    if (SendDlgItemMessageW(dlg,370,CB_GETCOUNT,0,0)!=9) return 49;
+    for(int bus:{1,0}) {
+        SendDlgItemMessageW(dlg,370,CB_SETCURSEL,bus,0);
+        SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(370,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,370)));
+        if(SendDlgItemMessageW(dlg,353,CB_GETCURSEL,0,0)!=timox::scfx::Envelope) return 50;
+    }
     SendDlgItemMessageW(dlg,353,CB_SETCURSEL,timox::scfx::Sine,0);
     SendMessageW(dlg,WM_COMMAND,MAKEWPARAM(353,CBN_SELCHANGE),reinterpret_cast<LPARAM>(GetDlgItem(dlg,353)));
     SendDlgItemMessageW(dlg,367,BM_CLICK,0,0);

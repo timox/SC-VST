@@ -1,3 +1,4 @@
+#include "../dsp/AnalyzerBus.h"
 #include "controller.h"
 #include "ids.h"
 #ifdef __linux__
@@ -138,9 +139,10 @@ class Editor final : public CPluginView {
 #endif
     bool managing=false, scLive=false, testing=false;
     std::string scState, scMeter, scMessage;
+    AnalyzerBus monitor;
     unsigned target=0;
     void switchTop(int next) {
-        for(int id=350;id<=369;++id) show(id,next==4);
+        for(int id=350;id<=370;++id) show(id,next==4);
         for(int id=400;id<=416;++id) show(id,false);
         for(int id=430;id<=445;++id) show(id,next==4);
         if(next==4) SetTimer(panel,2,65,nullptr); else KillTimer(panel,2);
@@ -396,7 +398,7 @@ class Editor final : public CPluginView {
         for (auto id:{250,251,235,300,310,350,351,364}) SendDlgItemMessageW(panel,id,WM_SETFONT,reinterpret_cast<WPARAM>(heading),TRUE);
         // Themed drop-down lists and check boxes ignore WM_CTLCOLOR* and stay light on the dark panel
         // (the white IN/OUT selectors): they are drawn unthemed, with the panel colours.
-        for (auto id:{201,207,213,214,237,274,340,353,361}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
+        for (auto id:{201,207,213,214,237,274,340,353,361,370}) if (auto h=GetDlgItem(panel,id)) SetWindowTheme(h,L"",L"");
         HWND declaredList=GetDlgItem(panel,320);
         ListView_SetExtendedListViewStyle(declaredList,LVS_EX_FULLROWSELECT|LVS_EX_DOUBLEBUFFER);
         ListView_SetBkColor(declaredList,graphics::surface);ListView_SetTextBkColor(declaredList,graphics::surface);ListView_SetTextColor(declaredList,graphics::ink);
@@ -632,8 +634,10 @@ class Editor final : public CPluginView {
         for(auto id:{230,233,234}) InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
     }
     std::string sourceName(unsigned i) const {
-        static constexpr const char* fr[]={"Aucune","Enveloppe","Graves","Médiums","Aigus","Attaques","Hauteur","Brillance","LFO sinus","Séquence","Aléatoire"};
-        static constexpr const char* en[]={"Off","Envelope","Bass","Mids","Treble","Transients","Pitch","Brightness","Sine LFO","Sequence","Random"};
+        static constexpr const char* fr[]={"Aucune","Enveloppe","Graves","Médiums","Aigus","Attaques","Hauteur","Brillance","LFO sinus","Séquence","Aléatoire",
+        "Écart spectral","Gain +","Perte","Plus large","Plus étroit","Crêtes +","Crêtes −","Aigus ajoutés"};
+        static constexpr const char* en[]={"Off","Envelope","Bass","Mids","Treble","Transients","Pitch","Brightness","Sine LFO","Sequence","Random",
+        "Spectral change","Gain","Loss","Wider","Narrower","More crest","Less crest","Added highs"};
         return french?fr[i]:en[i];
     }
     std::string targetName(unsigned i) const {return i?ctl->macroTitle(i-1):"Dry/Wet";}
@@ -641,6 +645,18 @@ class Editor final : public CPluginView {
         for(unsigned i=0;i<targetCount;++i)
             if(!i || !ctl->macroNames[i-1].empty()) InvalidateRect(GetDlgItem(panel,400+i),nullptr,FALSE);
         const auto& r=ctl->preset.modulation.routes[target];
+        auto bus=ctl->preset.modulation.bus[target];
+        Features signal{};
+        if(bus && (r.source>=Sine && r.source<ColorChange))
+            putIfChanged(368,french?"Cette source utilise le tempo. Choisissez une mesure audio pour écouter le bus.":
+                "This source uses tempo. Select an audio feature to follow the bus.");
+        else if(bus) {
+            const bool activeBus=monitor.read(bus,signal);
+            const auto label=std::string("Analyzer ")+char('A'+bus-1);
+            putIfChanged(368,label+(activeBus?(french?"   ·   connecté":"   ·   connected"):
+                (french?"   ·   en attente de la piste source":"   ·   waiting for source track")));
+        } else putIfChanged(368,french?"Entrée locale. Sélectionnez Analyzer A à H pour suivre une autre piste.":
+            "Local input. Select Analyzer A to H to follow another track.");
         const double base=ctl->getParamNormalized(target);
         auto displayValue=[&](double v){
             std::ostringstream s;
@@ -669,7 +685,13 @@ class Editor final : public CPluginView {
             put(400+i,targetName(i));
         }
         const auto& r=m.routes[target];
-        for(int id:{353,361}) SendDlgItemMessageW(panel,id,CB_RESETCONTENT,0,0);
+        for(int id:{353,361,370}) SendDlgItemMessageW(panel,id,CB_RESETCONTENT,0,0);
+        SendDlgItemMessageW(panel,370,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(french?L"Entrée locale":L"Local input"));
+        for(unsigned i=0;i<analyzerCount;++i) {
+            auto label=std::wstring(L"Analyzer ")+wchar_t('A'+i);
+            SendDlgItemMessageW(panel,370,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
+        }
+        SendDlgItemMessageW(panel,370,CB_SETCURSEL,m.bus[target],0);
         for(unsigned i=0;i<SourceCount;++i)
             SendDlgItemMessageW(panel,353,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(wide(sourceName(i)).c_str()));
         for(auto length:{L"4",L"2",L"1",L"1/2",L"1/4"})
@@ -688,8 +710,6 @@ class Editor final : public CPluginView {
             "Select Sequence as the source. Click a step to cycle its level from 0 to 100%.");
         put(366,french?"Retirer la source":"Remove source");
         put(367,french?"Inverser la profondeur":"Invert depth");
-        put(368,french?"Le tempo de l’hôte pilote le LFO, la séquence et l’aléatoire. Les autres sources suivent l’entrée audio.":
-            "Host tempo drives the LFO, sequence and random steps. The other sources follow the audio input.");
         put(369,french?"Trait orange   ·   base       Barre verte   ·   sortie":"Orange tick   ·   base       Green bar   ·   output");
         modLabels();
         for(int i=430;i<=445;++i) InvalidateRect(GetDlgItem(panel,i),nullptr,FALSE);
@@ -700,10 +720,17 @@ class Editor final : public CPluginView {
         auto& m=ctl->preset.modulation;
         auto& r=m.routes[target];
         const auto pos=[&](){return static_cast<uint8_t>(SendDlgItemMessageW(panel,id,TBM_GETPOS,0,0));};
-        if(id==353 || id==361) {
+        if(id==353 || id==361 || id==370) {
             auto index=SendDlgItemMessageW(panel,id,CB_GETCURSEL,0,0);
             if(index==CB_ERR) return;
-            (id==353?r.source:r.rate)=static_cast<uint8_t>(index);
+            if(id==370) {
+                m.bus[target]=static_cast<uint8_t>(index);
+                if(index && (r.source==Off || (r.source>=Sine && r.source<ColorChange))) r.source=Envelope;
+                if(!index && r.source>=ColorChange) r.source=Envelope;
+            } else if(id==353) {
+                r.source=static_cast<uint8_t>(index);
+                if(r.source>=ColorChange && !m.bus[target]) m.bus[target]=2;
+            } else r.rate=static_cast<uint8_t>(index);
         } else if(id==357) r.depth=pos();
         else if(id==358) r.attack=pos();
         else if(id==359) r.release=pos();
@@ -716,7 +743,7 @@ class Editor final : public CPluginView {
             InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
         } else return;
         capture();ctl->command("settings");
-        if(id==366 || id==367) modulationPage(); else modLabels();
+        if(id==366 || id==367 || id==370) modulationPage(); else modLabels();
     }
 
     void draw(const DRAWITEMSTRUCT& d) {
@@ -725,7 +752,9 @@ class Editor final : public CPluginView {
             unsigned i=d.CtlID-400;
             auto route=ctl->preset.modulation.routes[i];
             const double base=ctl->getParamNormalized(i);
-            graphics::modRow(d,wide(targetName(i)),wide(sourceName(route.source)),target==i,route.source!=0,
+            auto bus=ctl->preset.modulation.bus[i];
+            auto prefix=bus && route.source && (route.source<Sine || route.source>=ColorChange)?std::string(1,char('A'+bus-1))+" · ":"";
+            graphics::modRow(d,wide(targetName(i)),wide(prefix+sourceName(route.source)),target==i,route.source!=0,
                 base,scLive && route.source?ctl->levels[i]:base);
             return;
         }
@@ -1016,7 +1045,7 @@ class Editor final : public CPluginView {
                 int id=LOWORD(w);
                 if(id==275 && HIWORD(w)==BN_CLICKED) { self->switchTop(4);return TRUE; }
                 if(self->top==4 && id>=350 && id<=445) {
-                    if((id==353 || id==361)?HIWORD(w)==CBN_SELCHANGE:HIWORD(w)==BN_CLICKED)
+                    if((id==353 || id==361 || id==370)?HIWORD(w)==CBN_SELCHANGE:HIWORD(w)==BN_CLICKED)
                         self->modChange(id);
                     return TRUE;
                 }

@@ -32,7 +32,7 @@ int main(){
     for(unsigned i=0;i<targetCount;++i) mod.routes[i]={Sine,150,0,0,0};
     clock[1]=0.5f;
     for(float v:dsp.process(mod,dry,48000,clock,base)) CHECK(v==1);
-    for(unsigned s=1;s<SourceCount;++s) {
+    for(unsigned s=1;s<ColorChange;++s) {
         mod.routes[3]={uint8_t(s),0,1,1,2};
         float minimum=1;
         clock[2]=0;
