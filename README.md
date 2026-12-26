@@ -1,6 +1,6 @@
 # SC-VST
 
-[Effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
+[24 effets Acid et synchronisation VST3 (sources de développement)](docs/acid.md)
 
 [Installer et utiliser](docs/utilisation.md) · [Renoise](docs/guide-renoise.md) · [SCMixer](docs/guide-scmixer.md) · [Fonctions de Direct](docs/guide-direct.md) · [Compiler](docs/developpement.md)
 
