@@ -61,6 +61,11 @@ Source: "{#Payload}\{#Bundle}\*"; DestDir: "{#Plugins}\{#Bundle}"; Flags: recurs
 Source: "{#Payload}\Presets\*.scfx"; DestDir: "{app}\Presets"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\docs\guide-direct.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "install-presets.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\timoxvasio-sc-loader.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\loader.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\TimoxVasio SC Loader"; Filename: "{app}\timoxvasio-sc-loader.exe"
 
 [Code]
 const
