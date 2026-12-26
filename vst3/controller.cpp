@@ -743,7 +743,7 @@ class Editor final : public CPluginView {
             InvalidateRect(GetDlgItem(panel,id),nullptr,FALSE);
         } else return;
         capture();ctl->command("settings");
-        if(id==366 || id==367 || id==370) modulationPage(); else modLabels();
+        if(id==353 || id==366 || id==367 || id==370) modulationPage(); else modLabels();
     }
 
     void draw(const DRAWITEMSTRUCT& d) {

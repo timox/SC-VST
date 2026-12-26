@@ -70,7 +70,7 @@ public:
     }
     tresult PLUGIN_API setProcessing(TBool value) override {
         if(!value) reset();
-        return AudioEffect::setProcessing(value);
+        return kResultOk;
     }
     tresult PLUGIN_API setState(IBStream* stream) override {
         Controls values{};
@@ -124,7 +124,7 @@ public:
         }
         if(controls[bypassId].load()>=0.5f) {reset();return kResultOk;}
         const unsigned bus=1+unsigned(std::lround(controls[busId].load()*7));
-        const float gain=std::exp2(controls[gainId].load()*8-4);
+        const float gain=std::pow(10.f,(controls[gainId].load()*48-24)/20.f);
         Spectrum after;
         Features peaks{};
         bool complete=false;
@@ -155,6 +155,8 @@ public:
             peaks[Wider]=change.width;peaks[Narrower]=-change.width;
             peaks[Punchier]=change.crest/12.f;peaks[Flatter]=-change.crest/12.f;
             for(unsigned i=8;i<12;++i) peaks[SpectralRise]+=change.shift[i];
+            // Scale modulation only. Keep the chart and numerical readouts calibrated.
+            for(unsigned s=ColorChange;s<SourceCount;++s) peaks[s]*=gain;
             const bool sent=output.publish(bus,peaks,after);
             status.store(sent?1:output.ready()?2:3);
             for(unsigned s=1;s<8;++s) meters[s].store(peaks[s]);

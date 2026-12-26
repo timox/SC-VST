@@ -4,7 +4,9 @@ Cette première édition native pour X11 ou XWayland traite une piste stéréo d
 
 ## Installation
 
-Fermez votre hôte, puis copiez le dossier complet **Timox SC FX Direct.vst3** dans **~/.vst3/**. Conservez les sous-dossiers de Contents, notamment Resources. Relancez la détection des VST3 dans votre hôte. Le binaire de test a été construit sur Debian 13 et nécessite une glibc récente (2.38 ou supérieure), libstdc++, libX11 et libcairo. Sur une distribution plus ancienne, compilez localement.
+Fermez votre hôte, puis copiez les dossiers complets **Timox SC FX Direct.vst3** et **Timox SC Analyzer.vst3** dans **~/.vst3/**. Conservez les sous-dossiers de Contents, notamment Resources. Relancez la détection des VST3 dans votre hôte. Le binaire de test a été construit sur Debian 13 et nécessite une glibc récente (2.38 ou supérieure), libstdc++, libX11 et libcairo. Sur une distribution plus ancienne, compilez localement.
+
+Pour moduler les curseurs à partir d’une autre piste, consultez le [guide SC Analyzer](analyzer.md).
 
 ## Premier essai
 
@@ -19,6 +21,6 @@ Les paramètres d’automation restent Dry/Wet et les seize arguments. Cette ver
 
 Prérequis de développement sous Debian ou Ubuntu récents, en plus de Git, Bash et Python 3.9 ou supérieur, avec CMake 3.25 ou supérieur, Ninja, un compilateur C++17, pkg-config, libx11-dev, libcairo2-dev et supercollider-language. Sur une machine sans écran, utilisez Xvfb et xauth.
 
-Depuis la racine du dépôt, lancez `xvfb-run -a bash linux/build.sh`, ou `bash linux/build.sh` dans une session X11. Le script télécharge le SDK VST3 v3.8.0_build_66 et SuperCollider Version-3.14.1, construit le moteur statique et les modules, puis produit le bundle dans `build/linux/plugins/VST3/Release/`. L’étape de construction de la banque évalue les sources du dépôt avec sclang. Utilisez uniquement des sources de confiance. Sans DISPLAY, le test d’interface est ignoré.
+Depuis la racine du dépôt, lancez `xvfb-run -a bash linux/build.sh`, ou `bash linux/build.sh` dans une session X11. Le script télécharge le SDK VST3 v3.8.0_build_66 et SuperCollider Version-3.14.1, construit le moteur statique et les modules, puis produit les deux bundles dans `build/linux/plugins/VST3/Release/`. L’étape de construction de la banque évalue les sources du dépôt avec sclang. Utilisez uniquement des sources de confiance. Sans DISPLAY, le test d’interface est ignoré.
 
 Le validateur Steinberg contrôle le module. Le test LinuxAudio charge le binaire, traite la banque en blocs de 127 échantillons et contrôle notamment la modulation de Dry/Wet. LinuxEditor crée une fenêtre hôte X11 et simule la manipulation de l’éditeur.

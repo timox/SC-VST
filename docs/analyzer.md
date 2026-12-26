@@ -11,7 +11,7 @@ Sur la piste cible, ouvrez **Modulation** dans SC FX Direct (Windows ou Linux) o
 - **Écart spectral** mesure la part redistribuée entre bandes (demi-somme des écarts absolus). Une baisse de gain uniforme laisse ce score à zéro. **Aigus ajoutés** suit l'augmentation nette de la part des quatre bandes supérieures, dès 2,5 kHz.
 - **Gain +** et **Perte** mesurent la différence de niveau RMS, avec modulation maximale à 18 dB. **Crêtes +** et **Crêtes −** suivent la variation du rapport crête/RMS, avec un maximum à 12 dB. Cela aide à repérer un écrêtage ou une compression.
 - **Plus large** et **Plus étroit** suivent la variation de la proportion stéréo latérale (racine du rapport entre énergie latérale et énergie totale). La largeur inclut les oppositions de phase.
-- La sensibilité agit sur les mesures simples. Elle n'affecte ni le son ni la comparaison. Les mesures de timbre, de largeur et de crête sont neutralisées si un côté est sous −100 dB RMS.
+- Pour rendre un écart subtil plus audible, montez la **sensibilité de B à +12 dB**. Un écart de 6,7 % produit alors environ 27 % de modulation avant réglage de la profondeur. La sensibilité amplifie aussi l’entrée des détecteurs simples. Le graphique comparatif et le son restent inchangés. Les mesures de timbre, de largeur et de crête sont neutralisées si un côté est sous −100 dB RMS.
 
 Les mesures sont lissées sur environ 50 ms, avec une décroissance de crête de 150 ms. Les sondes comparent les derniers blocs disponibles sans compensation de latence. Un délai ou un effet avec anticipation peut donc produire un écart sur les attaques. Ce système ne détecte pas toutes les transformations de phase, ne fait pas de soustraction échantillon par échantillon et ne déduit pas le réglage exact du plug-in.
 
