@@ -240,7 +240,25 @@ private:
         CoTaskMemFree(folder);
         return root / (wide(guest_->uid) + L".state");
     }
+    // An effect only hears of a setting through its processing: settings changed while no sound was
+    // flowing are handed over now, in a call without samples. The audio must be stopped.
+    void deliver() {
+        const auto waiting = [](const probe::Control& c) { return c.pending.load() >= 0; };
+        if (std::none_of(guest_->controls.begin(), guest_->controls.end(), waiting)) return;
+        ProcessSetup setup{kRealtime, kSample32, 256, 48000};
+        if (!guest_->active && !guest_->prepare(setup, true, true)) return;
+        float silence[2][256]{}, unused[2][256]{};
+        float *in[2] = {silence[0], silence[1]}, *out[2] = {unused[0], unused[1]};
+        AudioBusBuffers bus{};
+        bus.numChannels = 2;
+        ProcessData data{};
+        data.processMode = kRealtime;
+        data.inputs = &bus;
+        guest_->process(data, in, out);
+    }
     void remember() {
+        client_->stop();
+        deliver();
         MemoryStream state;
         const auto file = stateFile();
         if (!file || guest_->component->getState(&state) != kResultOk || !state.getSize()) return;
@@ -466,7 +484,7 @@ private:
             case WM_TIMER: tick(); return 0;
             case kService: client_->service(); publish(); refresh(); return 0;
             case WM_CLOSE: PostQuitMessage(0); return 0;
-            case WM_QUERYENDSESSION: if (guest_) remember(); return TRUE;
+            case WM_ENDSESSION: if (w && guest_) remember(); return 0;
         }
         return DefWindowProcW(window_, m, w, l);
     }

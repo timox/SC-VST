@@ -204,6 +204,10 @@ int wmain(int argc, wchar_t** argv) try {
         engine.attach();
         check(engine.matches(engine.run(100), .25f, 96, 6000));
         std::puts("Engine left and came back.");
+        engine.control->SetEngineAttached(false);
+        engine.control->SignalClient();
+        check(eventually([&] { return !engine.control->PublishedAudioEpoch(); }));
+        program.slide(0, 750);
         if (argc > 3) Sleep(std::wcstoul(argv[3], nullptr, 10) * 1000);
         check(program.close() == 0);
         check(engine.control->PublishedClientState() == AudioClientMapping::ClientState::Detached);
@@ -211,10 +215,10 @@ int wmain(int argc, wchar_t** argv) try {
     {
         Program program(argv[1], argv[2]);
         Engine engine(program.info.dwProcessId, 48000, 64);
-        check(engine.matches(engine.run(200), .25f, 32, 6000));
+        check(engine.matches(engine.run(200), .75f, 32, 6000));
         check(eventually([&] { return program.find() != nullptr; }));
         check(program.close() == 0);
-        std::puts("Settings restored at the next start.");
+        std::puts("Settings restored at the next start, even those changed without sound.");
     }
     forget();
     return 0;

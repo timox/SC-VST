@@ -21,7 +21,6 @@ public:
     }
     tresult PLUGIN_API setParamNormalized(ParamID id, ParamValue v) override {
         const auto r = SingleComponentEffect::setParamNormalized(id, v);
-        if (id == 0) gain_ = float(v);
         if (id == 1 && int(v + .5) != long_.exchange(int(v + .5)) && componentHandler) componentHandler->restartComponent(kLatencyChanged);
         return r;
     }
@@ -54,7 +53,8 @@ public:
         }
         return kResultOk;
     }
-    tresult PLUGIN_API getState(IBStream* s) override { return IBStreamer(s, kLittleEndian).writeFloat(gain_) ? kResultOk : kResultFalse; }
+    // Like an effect whose processor is separate, only what the processing received is saved.
+    tresult PLUGIN_API getState(IBStream* s) override { return IBStreamer(s, kLittleEndian).writeFloat(heard_) ? kResultOk : kResultFalse; }
     tresult PLUGIN_API setState(IBStream* s) override {
         float v;
         if (!IBStreamer(s, kLittleEndian).readFloat(v)) return kResultFalse;
@@ -62,7 +62,6 @@ public:
         return setParamNormalized(0, v);
     }
 private:
-    std::atomic<float> gain_{.5f};
     std::atomic<int> long_{0};
     float heard_ = .5f;
     std::vector<float> delay_[2];
